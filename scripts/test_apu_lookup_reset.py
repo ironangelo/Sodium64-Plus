@@ -18,14 +18,18 @@ def check(memory, symbols):
     start, end = symbols['jit_lookup'], symbols['jit_pointer']
     flags = symbols.get('jit_lookup_live_groups')
     poll = symbols.get('apu_poll')
-    if poll is not None:
-        cpu.write(poll, 3, 1)
-        cpu.memory_writes.clear()
     assert start % 8 == end % 8 == 0 and end-start == 0x40000
     lo, hi = start & PHYSICAL, end & PHYSICAL
     # Every pointer, including stale or never-replayed entries, starts nonzero.
-    # Both sentinels include adjacent live metadata, not just unused padding.
-    cpu.memory.update((lo-32+i, 0xa5) for i in range(hi-lo+64))
+    # Guard the last 32 bytes of tags and the entire 64-byte SPC state.
+    # Reset must clear only the poll byte in that state, exactly once.
+    guard = bytearray([0xa5]) * 96
+    cpu.memory.update((i, 0xa5) for i in range(lo-len(guard), hi+32))
+    if poll is not None:
+        assert start-64 <= poll < start
+        cpu.write(poll, 3, 1)
+        cpu.memory_writes.clear()
+        guard[poll-(start-len(guard))] = 0
     if flags is not None:
         assert cpu.blob(flags, GROUP_COUNT) == bytes(GROUP_COUNT), 'nonzero cold live groups'
         owner = flags & PHYSICAL
@@ -39,7 +43,7 @@ def check(memory, symbols):
         assert cpu.memory_writes[-1] == (poll & PHYSICAL, 1, 0)
         assert sum(a == (poll & PHYSICAL) for a, _, _ in cpu.memory_writes) == 1
     assert cpu.blob(start, hi-lo) == bytes(hi-lo), 'lookup entry survived reset'
-    assert cpu.blob(start-32, 32) == bytes([0xa5])*32, 'leading owner overwritten'
+    assert cpu.blob(start-len(guard), len(guard)) == guard, 'leading owner overwritten'
     assert cpu.blob(end+4, 28) == bytes([0xa5])*28, 'trailing owner overwritten'
     assert cpu.read(end) == 0xa01c0000, 'JIT pointer was not reset'
     clobbers = (1, 8, 9, 31) if flags is None else (1, 8, 9, 10, 11, 12, 31)
