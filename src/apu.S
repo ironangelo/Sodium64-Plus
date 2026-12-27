@@ -38,6 +38,7 @@
 .globl apu_execute
 .globl apu_read8
 .globl apu_write8
+.globl apu_write8_jit
 .globl offset_timers
 .globl read_apuio0
 .globl read_apuio1
@@ -241,12 +242,18 @@ io_read8:
     nop
 
 .align 5
-apu_write8: // a0: address, a1: value
+apu_write8: // Public arbitrary-v1 entry; a0: address, a1: value
+    lui t0, %hi(apu_count)
+    b apu_write8_with_base
+    addiu t0, t0, %lo(apu_count)
+apu_write8_jit:
+    // Every emitted block has v1 = apu_count. Share the write/IO/tag path.
+    move t0, v1
+apu_write8_with_base:
     // Write a byte to APU memory
     sb a1, apu_ram(a0)
 
     // Increment the memory block's tag to indicate change
-    la t0, apu_count
     srl t1, a0, 6
     sll t1, t1, 2
     addu t1, t0, t1
@@ -270,6 +277,7 @@ io_write8:
     lw t0, write_iomap(t0)
     jr t0
     nop
+
 
 .align 5
 update_overflows:
