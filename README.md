@@ -1,30 +1,43 @@
 # Sodium64
 
-**Play Super Nintendo games on real Nintendo 64 hardware.**
+**Play Super Nintendo games on real Nintendo 64 hardware with a compatible flashcart.**
 
 Sodium64 is an experimental SNES emulator written in MIPS and RSP assembly, using the N64’s Reality Signal Processor (RSP) for rendering. This fork focuses on bringing more games closer to their intended speed, restoring missing graphical effects, improving audio behavior, and broadening compatibility without trading away emulation fidelity.
 
 [![Build and Validate](https://github.com/ironangelo/sodium64/actions/workflows/autobuild.yml/badge.svg?branch=master)](https://github.com/ironangelo/sodium64/actions/workflows/autobuild.yml)
 
-**[Download the latest build](https://github.com/ironangelo/sodium64/releases/latest/download/sodium64.zip)** · [Releases](https://github.com/ironangelo/sodium64/releases) · [Roadmap](docs/ROADMAP.md)
+**[Download the latest build](https://github.com/ironangelo/sodium64/releases/latest/download/sodium64.zip)** · [Flashcart setup](#getting-started) · [Tested games](#tested-games-and-performance) · [Roadmap](docs/ROADMAP.md)
+
+**Flashcart-ready:** convert SNES games into standalone N64 ROMs, or use a compatible external-emulator menu. Development is tested on an original NTSC N64 with a SummerCart64 and Expansion Pak. See the setup options below.
 
 > [!NOTE]
 > Work in progress. Some tested games and scenes run at native-frame cadence, while others still have slowdown, rendering errors, or compatibility issues. The aim is native speed with accurate graphics and full-rate audio, not simply a higher FPS counter.
 
-## What's improved
+## Tested games and performance
 
-The fork has moved beyond the original renderer and timing limitations in several areas. The following are documented results from **physical N64 testing**, not desktop-emulator benchmarks or promises for entire games.
+The latest snapshot below is from **original N64 hardware**, not a desktop emulator. These are specific gameplay or visual-regression routes, **not whole-game compatibility ratings**.
 
-| Game / tested scene | Measured improvement | Evidence |
-| --- | --- | --- |
-| **Super Mario Kart** — Mario Circuit 1 | Lower map and road perspective reconstructed, plus rear-view and retry-transition fixes. A 420-frame race window rose from **29.43 to 46.67 FPS** over successive changes; #99 improved 46.41 → 46.67. The latest 67-checkpoint rear-view/retry regression matched the #98 baseline exactly. | [#81](https://github.com/ironangelo/sodium64/pull/81) · [#82](https://github.com/ironangelo/sodium64/pull/82) · [#87](https://github.com/ironangelo/sodium64/pull/87) · [#93](https://github.com/ironangelo/sodium64/pull/93) · [#99](https://github.com/ironangelo/sodium64/pull/99) |
-| **F-Zero** — Mute City I | Improved road projection and distance shading, while raising the selected race window from **39.76 to 46.69 FPS** over successive changes. #99 improved 43.68 → 46.69 (+6.89%) and reduced repeated presentation intervals from 191 to 145. | [#82](https://github.com/ironangelo/sodium64/pull/82) · [#83](https://github.com/ironangelo/sodium64/pull/83) · [#85](https://github.com/ironangelo/sodium64/pull/85) · [#99](https://github.com/ironangelo/sodium64/pull/99) |
-| **Pilotwings** — tested flight | The matched flight window improved from 42.96 to **43.18 FPS** in #99; all ten checkpoint images, digital audio and inputs were preserved in each paired run. Difficult flight scenes remain below target. | [#97](https://github.com/ironangelo/sodium64/pull/97) · [#99](https://github.com/ironangelo/sodium64/pull/99) |
-| **Super Mario World** — title and Yoshi's Island 2 | Title aperture improved from **~45.5 to ~59 FPS** in a short matched window; later native-cadence gameplay had no repeated intervals in the tested route. #99 preserved 14 checkpoint captures and all eight timed regression windows. | [#66](https://github.com/ironangelo/sodium64/pull/66) · [#69](https://github.com/ironangelo/sodium64/pull/69) · [#73](https://github.com/ironangelo/sodium64/pull/73) · [#99](https://github.com/ironangelo/sodium64/pull/99) |
-| **Donkey Kong Country** — opening and Jungle Hijinxs | Restored Cranky's platform and the Rare logo transition; 294 aligned logo frames matched the visible RGB555 reference in a prior comparison. The latest Jungle Hijinxs interval remains at **native-frame cadence**, with 13 checkpoint captures matching #98. | [#68](https://github.com/ironangelo/sodium64/pull/68) · [#77](https://github.com/ironangelo/sodium64/pull/77) · [#78](https://github.com/ironangelo/sodium64/pull/78) · [#99](https://github.com/ironangelo/sodium64/pull/99) |
-| **The Legend of Zelda: A Link to the Past** — bedroom and storm | Recovered dark-room lighting, rain and lightning. The selected outdoor storm window measured **60.02 FPS** in #99 (59.92 before), eliminating one repeated interval; all 20 regression checkpoints matched #98. The bedroom still has slower segments. | [#70](https://github.com/ironangelo/sodium64/pull/70) · [#71](https://github.com/ironangelo/sodium64/pull/71) · [#99](https://github.com/ironangelo/sodium64/pull/99) |
+| Game | Tested gameplay | Status |
+| --- | ---: | --- |
+| Super Mario World | ~60 FPS | 🟢 Native cadence in tested routes |
+| Donkey Kong Country | ~60 FPS | 🟢 Native cadence in tested route |
+| Zelda: A Link to the Past | 60.02 FPS (storm) | 🟢 Storm at native cadence; slower bedroom |
+| Super Mario Kart | **46.67 FPS** | 🟡 Mode 7, slowdown remains |
+| F-Zero | **46.69 FPS** | 🟡 Mode 7, slowdown remains |
+| Pilotwings | **43.18 FPS** | 🟡 Flight, slowdown remains |
 
-The numbers refer only to the specific physical hardware, input sequences, settings and frame windows documented in the linked PRs. They are not a compatibility list, whole-game averages or 60 FPS guarantees. The latest comparison used frameskip 0, full-rate APU, identical inputs and reversed-order hardware runs for the three Mode 7 workloads. The project continues to test existing visual and audio fixes against unrelated control games.
+🟢 Native cadence in the measured segment · 🟡 Runs the measured route, but below its native target. None of these labels guarantees complete-game compatibility.
+
+### What's improved
+
+- **Super Mario World:** title aperture improved from ~45.5 to ~59 FPS in a short matched window; later title and gameplay regressions preserved native cadence. Latest 14 physical checkpoints and eight timed windows preserved. [#66](https://github.com/ironangelo/sodium64/pull/66) · [#69](https://github.com/ironangelo/sodium64/pull/69) · [#73](https://github.com/ironangelo/sodium64/pull/73) · [#99](https://github.com/ironangelo/sodium64/pull/99)
+- **Donkey Kong Country:** restored Cranky's platform and the Rare logo. In a prior comparison, 294 aligned logo frames matched the visible RGB555 reference. Jungle Hijinxs retains native cadence; latest 13 checkpoints preserved. [#68](https://github.com/ironangelo/sodium64/pull/68) · [#77](https://github.com/ironangelo/sodium64/pull/77) · [#78](https://github.com/ironangelo/sodium64/pull/78) · [#99](https://github.com/ironangelo/sodium64/pull/99)
+- **Zelda:** restored dark-room lighting, rain and lightning. The matched storm interval is 59.92 → **60.02 FPS** in #99; one fewer repeat and 20 exact regression checkpoints. [#70](https://github.com/ironangelo/sodium64/pull/70) · [#71](https://github.com/ironangelo/sodium64/pull/71) · [#99](https://github.com/ironangelo/sodium64/pull/99)
+- **Super Mario Kart:** reconstructed the lower map and road perspective, plus rear-view and retry-transition fixes. Mario Circuit 1's measured race window rose from 29.43 to **46.67 FPS** over successive changes; #99 preserved 67/67 physical rear-view/retry regression checkpoints. [#81](https://github.com/ironangelo/sodium64/pull/81) · [#82](https://github.com/ironangelo/sodium64/pull/82) · [#87](https://github.com/ironangelo/sodium64/pull/87) · [#93](https://github.com/ironangelo/sodium64/pull/93) · [#99](https://github.com/ironangelo/sodium64/pull/99)
+- **F-Zero:** improved road projection and distance shading. Mute City I's measured race window rose from 39.76 to **46.69 FPS**; #99 alone improved 43.68 → 46.69 (+6.89%), reducing repeated intervals from 191 to 145. [#82](https://github.com/ironangelo/sodium64/pull/82) · [#83](https://github.com/ironangelo/sodium64/pull/83) · [#85](https://github.com/ironangelo/sodium64/pull/85) · [#99](https://github.com/ironangelo/sodium64/pull/99)
+- **Pilotwings:** matched flight window improved from 42.96 to **43.18 FPS** in #99, maintaining all ten checkpoint images, digital audio and input in every paired run. [#97](https://github.com/ironangelo/sodium64/pull/97) · [#99](https://github.com/ironangelo/sodium64/pull/99)
+
+All results refer to the exact hardware, inputs, settings and frame windows documented in the linked PRs. The latest three Mode 7 workloads were paired and repeated in reverse order with frameskip 0 and full-rate audio. Prior visual and audio fixes are regression-tested on unrelated control games.
 
 ### Recent highlights
 
