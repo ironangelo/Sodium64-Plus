@@ -64,6 +64,27 @@ apu_rom: // Allows uploading code from the CPU
     .byte 0x5D, 0xD0, 0xDB, 0x1F, 0x00, 0x00, 0xC0, 0xFF // 0xFFF8-0xFFFF
 
 .align 4
+read_iomap:
+    .word read_unk, read_unk, read_dspaddr, read_dspdata // 0xF0-0xF3
+    .word read_cpuio0, read_cpuio1, read_cpuio2, read_cpuio3 // 0xF4-0xF7
+    .word read_unk, read_unk, read_unk, read_unk // 0xF8-0xFB
+    .word read_unk, read_t0out, read_t1out, read_t2out // 0xFC-0xFF
+
+.align 4
+write_iomap:
+    .word write_unk, write_control, write_dspaddr, write_dspdata // 0xF0-0xF3
+    .word write_cpuio0, write_cpuio1, write_cpuio2, write_cpuio3 // 0xF4-0xF7
+    .word write_unk, write_unk, write_t0div, write_t1div // 0xF8-0xFB
+    .word write_t2div, write_unk, write_unk, write_unk // 0xFC-0xFF
+
+// Keep the state and the two JIT tables in one input section. The offsets
+// are assembly-time constants even if the linker moves the whole section.
+.align 4
+jit_tags: .word 0:0x400
+// Keep the SPC700 clocks and registers between the tags and lookup table.
+// Their old cache lines competed with common 16-bit CPU opcode pairs.
+// Use the same signed displacements from apu_count on every lookup path.
+.align 4
 apu_cycle1: .word 341 * 4
 apu_cycle2: .word 341 * 4
 apu_ocycles: .word INT_MIN:3
@@ -88,24 +109,6 @@ apu_poll_pc: .hword 0
 .align 2
 apu_poll_tag: .word 0
 
-.align 4
-read_iomap:
-    .word read_unk, read_unk, read_dspaddr, read_dspdata // 0xF0-0xF3
-    .word read_cpuio0, read_cpuio1, read_cpuio2, read_cpuio3 // 0xF4-0xF7
-    .word read_unk, read_unk, read_unk, read_unk // 0xF8-0xFB
-    .word read_unk, read_t0out, read_t1out, read_t2out // 0xFC-0xFF
-
-.align 4
-write_iomap:
-    .word write_unk, write_control, write_dspaddr, write_dspdata // 0xF0-0xF3
-    .word write_cpuio0, write_cpuio1, write_cpuio2, write_cpuio3 // 0xF4-0xF7
-    .word write_unk, write_unk, write_t0div, write_t1div // 0xF8-0xFB
-    .word write_t2div, write_unk, write_unk, write_unk // 0xFC-0xFF
-
-// Keep the state and the two JIT tables in one input section. The offsets
-// are assembly-time constants even if the linker moves the whole section.
-.align 4
-jit_tags: .word 0:0x400
 jit_lookup: .word 0:0x10000
 
 .equ SPC_HALT, apu_halt - apu_count
