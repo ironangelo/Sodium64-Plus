@@ -221,6 +221,34 @@ def check_source_revalidation(memory, symbols, pc=0x0280, can_reuse=True):
     assert dispatch(0x42) != after_unrelated, 'changed operand reused old code'
 
 
+def check_div_register_access(memory, s):
+    """DIV can use its special path before spilling A, Y, flags and PC."""
+    for pc in (0x400, 0x43e):  # compact hit and two-page header
+        cpu = CPU(memory.copy())
+        cpu.write(s['apu_clock'], 21, 1)
+        cpu.write(s['apu_ram'] + pc, 0x9e2f0000)  # DIV YA,X / BRA +0
+        for run, (x, y, a, quotient, remainder, flags) in enumerate((
+                (0, 0x8f, 0xf0, 0x70, 0xf0, 0x48),
+                (7, 5, 4, 183, 3, 0x80),
+                (0, 0x8f, 0xf0, 0x70, 0xf0, 0x48))):
+            cpu.pattern(run)
+            cpu.regs[19], cpu.regs[7] = 4096, 0
+            cpu.write(s['apu_count'], pc, 2)
+            for key, value in (('apu_reg_x', x), ('apu_reg_y', y),
+                               ('apu_accum', a), ('apu_flags', 0)):
+                cpu.write(s[key], value, 1)
+            cpu.execute(s['apu_execute'], stop=s['cpu_execute'])
+            assert cpu.read(s['apu_count'], 2) == pc + 3
+            assert 4096 - cpu.regs[19] == 16 * 21
+            assert cpu.read(s['apu_accum'], 1) == quotient
+            assert cpu.read(s['apu_reg_y'], 1) == remainder
+            assert cpu.read(s['apu_flags'], 1) == flags
+            if run == 0:
+                end = cpu.read(s['jit_pointer'])
+            else:
+                assert cpu.read(s['jit_pointer']) == end, 'DIV block was recompiled'
+
+
 def check_dispatch_words(memory, s):
     """Exercise hits, full-width mismatches, demotion and the last arena line."""
     cpu = CPU(memory.copy())
@@ -469,6 +497,7 @@ def main():
     args = parser.parse_args()
     memory, symbols = load_elf(args.elf)
     check_timer_offsets(CPU(memory.copy()), symbols)
+    check_div_register_access(memory, symbols)
     steps = check(memory, symbols)
     publications = check_publication(memory, symbols) if 'jit_lookup_live_groups' in symbols else 0
     overflow_replays = check_overflow_replay(memory, symbols)

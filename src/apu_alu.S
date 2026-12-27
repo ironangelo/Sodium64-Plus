@@ -938,10 +938,10 @@ apu_div_runtime_special:
     sub a1, a0, t1
     div a1, t0
     mflo v0
-    mfhi v1
+    mfhi t1 // Keep v1, the register base of the running block.
     li t7, 255
     sub t7, t7, v0
-    add t8, t9, v1
+    add t8, t9, t1
     andi t7, t7, 0xFF
     andi t8, t8, 0xFF
     jr ra
