@@ -119,23 +119,24 @@ jit_lookup: .word 0:0x10000
 .align 5
 apu_execute:
     // Compile a new JIT block if one doesn't exist for the current PC
-    la t4, apu_count
-    lhu s0, 0(t4)
+    // Keep the register page live through a lookup hit and its generated block.
+    la v1, apu_count
+    lhu s0, 0(v1)
     ble s3, a3, dsp_sample // Check if the DSP should run
     sll t0, s0, 2
 
     // WAIT/STOP remain latched until reset. Service their read+idle pair at
     // scheduler boundaries instead of decoding another opcode.
-    lhu t1, %lo(SPC_HALT)(t4)
+    lhu t1, %lo(SPC_HALT)(v1)
     srl t2, s0, 6
     bnez t1, apu_latched
     sll t2, t2, 2
 
     // A positive entry holds the complete start tag and the code word
     // offset for a single-page block. Compare against the full live tag.
-    addu t7, t4, t0
+    addu t7, v1, t0
     lw t0, %lo(SPC_LOOKUP)(t7)
-    addu t6, t4, t2
+    addu t6, v1, t2
     lw t6, %lo(SPC_TAGS)(t6)
     blez t0, jit_check_header
     srl t2, t0, 16
