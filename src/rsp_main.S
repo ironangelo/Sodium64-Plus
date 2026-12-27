@@ -693,10 +693,11 @@ next_segment:
     lbu t2, WIN_BOUNDS + 0(t8)
     lbu t3, WIN_BOUNDS + 1(t8)
 
-    // Update the RDP scissor bounds for a window segment
-    sltu t0, zero, t2
+    // WIN_BOUNDS stores inclusive [L,R]. RDP clips to [L+12,R+13).
+    // Keep both fixed overlay slots without skipping a nonzero left edge.
+    nop
     addi t2, t2, 12
-    add t2, t2, t0
+    nop
     sll t2, t2, 14
     or t0, t6, t2
     sw t0, RDP_WINDOW + 8
