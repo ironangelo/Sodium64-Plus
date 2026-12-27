@@ -508,7 +508,15 @@ early_exit:
     jr ra
     nop
 
+// Avoid an I-cache conflict with decode_chunk. Keep the following
+// hot paths at their existing offsets when moving the timer update.
+// The diagnostic USB image uses the memory just after .text.
 .align 5
+#ifndef SODIUM64_REMOTE
+.space 0x80
+.pushsection .apu_timers,"ax",@progbits
+.balign 32
+#endif
 offset_timers: // a0: cycles
     // Offset timer update timestamps for the next event
     lw t0, apu_cycle1
@@ -542,6 +550,9 @@ offset2:
 offset3:
     jr ra
     nop
+#ifndef SODIUM64_REMOTE
+.popsection
+#endif
 
 .align 5
 read_cpuio0: // v0: value
