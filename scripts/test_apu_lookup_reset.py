@@ -186,6 +186,7 @@ def check_source_revalidation(memory, symbols, pc=0x0280, can_reuse=True):
     lookup = symbols['jit_lookup'] + pc * 4
     pointer = symbols['jit_pointer']
     tag = symbols['jit_tags'] + (pc // 64) * 4
+    end_tag = symbols['jit_tags'] + ((pc + 4) // 64) * 4
     cpu.write(symbols['apu_clock'], 21, 1)
     cpu.write(symbols['apu_map'] + 0x3ff, 0, 1)
     cpu.write(symbols['apu_ram'] + pc, 0xe8312f00)  # MOV A,#$31; BRA +0
@@ -218,7 +219,14 @@ def check_source_revalidation(memory, symbols, pc=0x0280, can_reuse=True):
     after_unrelated = dispatch(0x31)
     if can_reuse:
         assert after_unrelated == original, 'unrelated page write forced recompilation'
-        assert cpu.read(header + 4) == cpu.read(header + 8) == cpu.read(tag)
+        assert cpu.read(header + 4) == cpu.read(tag)
+        assert cpu.read(header + 8) == cpu.read(end_tag)
+        if end_tag != tag:
+            write_spc(((pc + 4) & ~63) + 15, 0x73)
+            assert cpu.read(header + 8) != cpu.read(end_tag)
+            assert dispatch(0x31) == original, 'second-page write forced recompilation'
+            assert cpu.read(header + 4) == cpu.read(tag)
+            assert cpu.read(header + 8) == cpu.read(end_tag)
     else:
         assert after_unrelated != original, 'ineligible source skipped recompilation'
     write_spc(pc + 1, 0x42)
@@ -555,9 +563,11 @@ def main():
     revalidation_cases = 0
     if 'revalidate_jit_source' in symbols:
         check_source_revalidation(memory, symbols)
-        for pc in (0x027c, 0x027e, 0xffc0):
+        for pc in (0x027c, 0x027e, 0x027f):
+            check_source_revalidation(memory, symbols, pc=pc)
+        for pc in (0xffbe, 0xffc0):
             check_source_revalidation(memory, symbols, pc=pc, can_reuse=False)
-        revalidation_cases = 4
+        revalidation_cases = 6
         cpu = CPU(memory.copy())
         mismatch_branch = symbols['compare_jit_source'] + 8
         assert cpu.read(mismatch_branch) >> 26 == 5

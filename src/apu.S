@@ -169,7 +169,7 @@ jit_check_header:
 revalidate_jit_source_from_entry:
     addiu t0, t0, -JIT_TAG_FIELDS_SIZE
 revalidate_jit_source:
-    // Only same-page blocks with a stored source span reach the compare.
+    // Only blocks with a stored source span reach the compare.
     lbu t1, JIT_SOURCE_LENGTH(t0)
     beqz t1, compile_block
     srl t2, s0, 6
@@ -187,14 +187,16 @@ compare_jit_source:
     bnez t1, compare_jit_source
     addiu t3, t3, 1
 
-    // Saved spans never cross a page. After an unrelated write use the
-    // original two-tag lookup until this block is next recompiled.
+    // A saved span may cross one page. Refresh both live tags, retaining
+    // the register base from the current generated-block ABI.
+    lhu t1, 2(t0)
     sw t6, 4(t0)
-    sw t6, 8(t0)
+    addu t1, v1, t1
+    lw t1, %lo(SPC_TAGS)(t1)
     sw t0, %lo(SPC_LOOKUP)(t7)
     addiu t0, t0, JIT_TAG_FIELDS_SIZE
     jr t0
-    nop
+    sw t1, 8 - JIT_TAG_FIELDS_SIZE(t0)
 
 .align 5
 apu_halted:

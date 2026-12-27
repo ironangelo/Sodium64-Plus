@@ -45,8 +45,9 @@ empty: .space 0x2000
 
 .data
 .align 4
-memory_map: .word 0:0x800
+// Keep bank-zero memory-map entries away from WRAM first D-cache lines.
 rom_addrs: .word 0:0x100
+memory_map: .word 0:0x800
 rom_entries: .word 0:0x100
 
 .align 4
