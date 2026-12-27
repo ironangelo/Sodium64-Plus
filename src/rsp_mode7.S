@@ -198,21 +198,20 @@ main:
     li sp, 0 // Frame index
 
 draw_frame:
-    // Set initial values for copying VRAM
+    // The producer fills records backwards from VRAM_COPY_LAST while SP is halted.
+    // t1 is a signed displacement. The final descriptor is outside OAM.
     li a0, TILE_TABLE
-    li a2, 0x3FF
-    lw t4, VRAM_ADDRS + 4
-    lw t3, VRAM_ADDRS
-    li t1, 0xFC00
-
+    lw t1, VRAM_COPY_HEAD
+    nop
 vram_loop:
-    // Copy VRAM for the current frame using RSP DMA for speed
+    lw a2, VRAM_COPY_LAST(t1)
     jal dma_read
-    add a1, t4, t1
+    lw a1, VRAM_COPY_LAST + 4(t1)
     jal dma_write
-    add a1, t3, t1
+    lw a1, VRAM_COPY_LAST + 8(t1)
     bnez t1, vram_loop
-    addi t1, t1, -0x400
+    addiu t1, t1, VRAM_COPY_STEP
+    li a2, 0x3FF
     lw t4, AFFINE_COUNT
     bnez t4, draw_bg + 8
     mtc0 zero, COP0_SEMAPHORE

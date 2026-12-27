@@ -28,10 +28,11 @@ endif
 SFILES := $(foreach dir,$(SRC_DIRS),$(wildcard $(dir)/*.S))
 HFILES := $(foreach dir,$(SRC_DIRS),$(wildcard $(dir)/*.h))
 OFILES := $(patsubst %.S,$(BUILD_DIR)/%.o,$(SFILES))
-# Link the 8-byte-aligned overlay into padding before page-aligned SRAM.
+# Fit both the clip overlay and VRAM producer before page-aligned SRAM.
 CLIP_OBJ := $(BUILD_DIR)/src/rsp_clip.o
 MEM_OBJ := $(BUILD_DIR)/src/memory.o
-OFILES := $(subst $(MEM_OBJ),$(CLIP_OBJ) $(MEM_OBJ),$(filter-out $(CLIP_OBJ),$(OFILES)))
+BEFORE_RAM := $(CLIP_OBJ) $(BUILD_DIR)/src/vram_copy.o
+OFILES := $(subst $(MEM_OBJ),$(BEFORE_RAM) $(MEM_OBJ),$(filter-out $(BEFORE_RAM),$(OFILES)))
 ifeq ($(REMOTE),1)
 OFILES += $(BUILD_DIR)/src/remote_control_c.o
 endif
@@ -117,7 +118,9 @@ COMMA := ,
 # Assembly rule. We use .S for both RSP and MIPS assembly code, and we differentiate
 # using the prefix of the filename: if it starts with "rsp", it is RSP ucode, otherwise
 # it's a standard MIPS assembly file.
-$(BUILD_DIR)/src/rsp_clip.o: Makefile
+# The optional bench omits the unused Mode 7 DMEM image to keep guest RAM
+# below the fixed row records. Both renderers share the main DMEM upload.
+$(BUILD_DIR)/src/rsp_clip.o $(BUILD_DIR)/src/rsp_mode7.o: Makefile
 # Append the affine overlay after the original DSP and PPU data.
 $(BUILD_DIR)/src/rsp_zrows.o: Makefile
 $(BUILD_DIR)/src/apu.o: src/cpu_layout.ld
@@ -149,7 +152,11 @@ $(BUILD_DIR)/%.o: %.S
 				--set-section-alignment .data=8 \
 				--rename-section .text=.data $$DATASECTION.bin $$DATASECTION.o; \
 		$(N64_SIZE) -G $$BINARY; \
-		$(N64_LD) -relocatable $$TEXTSECTION.o $$DATASECTION.o -o $@; \
+		if [ "$(REMOTE)" = 1 ] && [ "$$FILENAME" = rsp_mode7 ]; then \
+			$(N64_LD) -relocatable $$TEXTSECTION.o -o $@; \
+		else \
+			$(N64_LD) -relocatable $$TEXTSECTION.o $$DATASECTION.o -o $@; \
+		fi; \
 		if [ "$$FILENAME" = "rsp_zrows" ]; then $(N64_OBJCOPY) --rename-section .data=keep.data.zrows $@; fi; \
 		rm $$TEXTSECTION.bin $$DATASECTION.bin $$TEXTSECTION.o $$DATASECTION.o; \
 	else \
