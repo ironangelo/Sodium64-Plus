@@ -64,6 +64,7 @@
 .globl write_vmdatal
 .globl write_vmdatah
 .globl oam, oam_addr, oam_lsb, stat_flags
+.globl dirty_queues, sect_queues
 .globl vram, vram_table, vmadd, vram_trans, vram_inch, vram_incl
 .globl write_m7sel
 .globl write_m7a
@@ -790,8 +791,9 @@ set_buffer:
     lw t0, hcomp_cgram_event_queues(t5)
     sw t0, DMEM(HCOMP_CGRAM_EVENT_CURSOR)
 
-    // Provide an address and set the semaphore for copying VRAM
-    la t0, UNCACHED(vram)
+    // Publish the list before releasing the RSP. Preserve the live base.
+    jal vram_copy_list
+    sync
     sw t0, DMEM(VRAM_ADDRS + 4)
     lw t0, 0xA404001C
 
