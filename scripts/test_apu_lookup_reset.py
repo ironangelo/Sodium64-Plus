@@ -442,11 +442,33 @@ def check_timer_poll(memory, s):
     return count
 
 
+def check_timer_offsets(cpu, sym):
+    words = [sym["apu_cycle1"], sym["apu_cycle2"]]
+    words.extend(sym["apu_ocycles"] + 4 * i for i in range(3))
+    for mask in range(8):
+        for shift in (0, 1, 1364, -1364):
+            cpu.pattern()
+            cpu.regs[4] = shift & 0xFFFFFFFFFFFFFFFF
+            values = [1364, 2728, 17, 2048, 65537]
+            for i in range(3):
+                if mask & (1 << i):
+                    values[i + 2] = 0x80000000
+            for address, value in zip(words, values):
+                cpu.write(address, value)
+            cpu.memory_writes.clear()
+            cpu.execute(sym["offset_timers"], max_steps=40)
+            for address, value in zip(words, values):
+                expected = value if value == 0x80000000 else (value + shift) & 0xFFFFFFFF
+                assert cpu.read(address) == expected
+            assert len(cpu.memory_writes) == 5 - bin(mask).count("1")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('elf')
     args = parser.parse_args()
     memory, symbols = load_elf(args.elf)
+    check_timer_offsets(CPU(memory.copy()), symbols)
     steps = check(memory, symbols)
     publications = check_publication(memory, symbols) if 'jit_lookup_live_groups' in symbols else 0
     overflow_replays = check_overflow_replay(memory, symbols)
