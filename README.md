@@ -22,9 +22,9 @@ The latest snapshot below is from **original N64 hardware**, not a desktop emula
 | Super Mario World | ~60 FPS | 🟢 Native cadence in tested routes |
 | Donkey Kong Country | ~60 FPS | 🟢 Native cadence in tested route |
 | Zelda: A Link to the Past | 60.02 FPS (storm) | 🟢 Storm at native cadence; slower bedroom |
-| Super Mario Kart | **46.67 FPS** | 🟡 Mode 7, slowdown remains |
-| F-Zero | **46.69 FPS** | 🟡 Mode 7, slowdown remains |
-| Pilotwings | **43.18 FPS** | 🟡 Flight, slowdown remains |
+| Super Mario Kart | **48.20 FPS** | 🟡 Mode 7, slowdown remains |
+| F-Zero | **48.64 FPS** | 🟡 Mode 7, slowdown remains |
+| Pilotwings | **44.23 FPS** (heavy flight) | 🟡 Flight, slowdown remains |
 
 🟢 Native cadence in the measured segment · 🟡 Runs the measured route, but below its native target. None of these labels guarantees complete-game compatibility.
 
@@ -37,7 +37,9 @@ The latest snapshot below is from **original N64 hardware**, not a desktop emula
 - **F-Zero:** improved road projection and distance shading. Mute City I's measured race window rose from 39.76 to **46.69 FPS**; #99 alone improved 43.68 → 46.69 (+6.89%), reducing repeated intervals from 191 to 145. [#82](https://github.com/ironangelo/sodium64/pull/82) · [#83](https://github.com/ironangelo/sodium64/pull/83) · [#85](https://github.com/ironangelo/sodium64/pull/85) · [#99](https://github.com/ironangelo/sodium64/pull/99)
 - **Pilotwings:** matched flight window improved from 42.96 to **43.18 FPS** in #99, maintaining all ten checkpoint images, digital audio and input in every paired run. [#97](https://github.com/ironangelo/sodium64/pull/97) · [#99](https://github.com/ironangelo/sodium64/pull/99)
 
-All results refer to the exact hardware, inputs, settings and frame windows documented in the linked PRs. The latest three Mode 7 workloads were paired and repeated in reverse order with frameskip 0 and full-rate audio. Prior visual and audio fixes are regression-tested on unrelated control games.
+- **Fixed-port VRAM MDMA:** batched eligible incrementing-source WRAM transfers to one VRAM byte port. On the matched #101 baseline, F-Zero improved from 47.51 to **48.64 FPS** (repeated in reverse order); Super Mario Kart from 47.56 to **48.20 FPS** and the demanding Pilotwings flight segment from 43.76 to **44.23 FPS** (one matched pair each). DKC, SMW and Zelda retained their checked output and cadence; all 67 Mario Kart rear-view/retry checkpoints matched in each witness run (no cadence claim for that route). All 640 capture records across 44 validation runs matched their respective reference and fresh control checkpoints.
+
+All results refer to specific hardware, inputs, settings and frame windows. The latest matched tests used frameskip 0 and full-rate audio; timing/audio and visual witnesses were taken in separate matched runs. Prior visual and audio fixes are regression-tested on unrelated control games.
 
 ### Recent highlights
 
