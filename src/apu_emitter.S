@@ -620,7 +620,7 @@ emit_jal: // t0: target
     la t1, apu_read8
     beq t0, t1, emit_jal_guest_bus
     nop
-    la t1, apu_write8
+    la t1, apu_write8_jit
     bne t0, t1, emit_jal_encode
     nop
 

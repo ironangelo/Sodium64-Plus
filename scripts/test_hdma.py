@@ -165,7 +165,8 @@ def check_indirect_bank(elf):
         slot = s['dastbx'] + 4 * ch
         value = bank << 16 | offset
         cpu.pattern(ch)
-        cpu.regs[13] = sx32(slot)
+        # The prepared t5 holds the signed-high bank and channel byte index.
+        cpu.regs[13] = sx32(((s['dastbx'] + 0x8000) & 0xffff0000) + 4 * ch)
         cpu.regs[25] = width
         cpu.regs[18] = value
         cpu.write(slot, value)
