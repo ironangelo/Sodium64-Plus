@@ -17,22 +17,28 @@ Sodium64 is an experimental SNES emulator written in MIPS and RSP assembly, usin
 
 The latest snapshot below is from **original N64 hardware**, not a desktop emulator. These are specific gameplay or visual-regression routes, **not whole-game compatibility ratings**.
 
-| Game | Tested gameplay | Status |
+| Game | Latest measured FPS | Specific native hardware route / frame window |
 | --- | ---: | --- |
-| Super Mario World | ~60 FPS | 🟢 Native cadence in tested routes |
-| Donkey Kong Country | ~60 FPS | 🟢 Native cadence in tested route |
-| Zelda: A Link to the Past | 60.02 FPS (storm) | 🟢 Storm at native cadence; slower bedroom |
-| Super Mario Kart | **48.20 FPS** | 🟡 Mode 7, slowdown remains |
-| F-Zero | **48.64 FPS** | 🟡 Mode 7, slowdown remains |
-| Pilotwings | **44.23 FPS** (heavy flight) | 🟡 Flight, slowdown remains |
-| Super Metroid | **~60 rendered FPS** (repaired shaft) | 🟢 Near-native cadence in the measured section; not whole-game tested |
+| Super Mario World | **60.04 FPS** | Yoshi's Island gameplay (3280–3735); title aperture 60.57 FPS (320–370) |
+| Donkey Kong Country | **60.08 FPS** | Jungle Hijinxs (2180–2576), no repeated presentation intervals |
+| Zelda: A Link to the Past | **60.07 FPS** | Storm (4080–4590); dark bedroom 59.08 FPS (1506–1546), aggregate timing |
+| Super Mario Kart | **49.04 FPS** | Mario Circuit 1 race (2580–3000), mean of two matched runs |
+| F-Zero | **48.65 FPS** | Mute City I race (1830–2340), mean of two matched runs |
+| Pilotwings | **44.26 FPS** | Flight (3500–4500), 40.23 / 47.09 / 47.54 FPS in three contiguous windows; elapsed-time weighted |
+| Super Metroid | **59.995 rendered FPS** | Repaired shaft (5930–6230), 300 rendered guest frames in 5.0004 seconds; timing-only #103 |
 
-🟢 Native cadence in the measured segment · 🟡 Runs the measured route, but below its native target. None of these labels guarantees complete-game compatibility.
+The first six rows are the #104 candidate's physical measurements with frame skip disabled and full-rate audio. Short windows and interrupt phase may slightly change the reported average even at native cadence. These are measured guest rendered-frame rates, not a whole-game guarantee or display-refresh claim. Super Mario Kart, F-Zero and Pilotwings still fall short of their native target.
+
+### Visual fidelity and regressions
+
+The #104 test series checked **430 capture events across 36 cold hardware boots**: 248 visual and 182 digital-audio checkpoints, with exact paired input/state witnesses. The 124 candidate visual capture records matched their respective archived and fresh control image data with **zero differing raw RGB pixels at the sampled frames**. The 91 candidate digital-audio captures matched the ring-buffer PCM and DSP-register witnesses. Visual and audio evidence comes from separate matched runs where required by the private instrumented build; the figures are capture records, not 430 unique images or exhaustive coverage of any game. Exact matching the previous emulator build tests regression safety, not correctness against every SNES scene.
+
+For a direct image-fidelity reference rather than emulator-to-emulator regression, #103 compared four phase-matched Super Metroid active-picture frames with the SNES reference: **0 differing pixels out of 57,344 RGB555 pixels in each frame**, or 229,376 sampled pixels total. That establishes fidelity only for those reference frames, not an overall graphics-accuracy percentage.
 
 ### What's improved
 
-- **Super Mario World:** title aperture improved from ~45.5 to ~59 FPS in a short matched window; later title and gameplay regressions preserved native cadence. Latest 14 physical checkpoints and eight timed windows preserved. [#66](https://github.com/ironangelo/sodium64/pull/66) · [#69](https://github.com/ironangelo/sodium64/pull/69) · [#73](https://github.com/ironangelo/sodium64/pull/73) · [#99](https://github.com/ironangelo/sodium64/pull/99)
-- **Donkey Kong Country:** restored Cranky's platform and the Rare logo. In a prior comparison, 294 aligned logo frames matched the visible RGB555 reference. Jungle Hijinxs retains native cadence; latest 13 checkpoints preserved. [#68](https://github.com/ironangelo/sodium64/pull/68) · [#77](https://github.com/ironangelo/sodium64/pull/77) · [#78](https://github.com/ironangelo/sodium64/pull/78) · [#99](https://github.com/ironangelo/sodium64/pull/99)
+- **Super Mario World:** title aperture improved from ~45.5 to ~59 FPS in a short matched window; later title and gameplay regressions preserved native cadence. The #99 physical regression preserved 14 checkpoints and eight timed windows. [#66](https://github.com/ironangelo/sodium64/pull/66) · [#69](https://github.com/ironangelo/sodium64/pull/69) · [#73](https://github.com/ironangelo/sodium64/pull/73) · [#99](https://github.com/ironangelo/sodium64/pull/99)
+- **Donkey Kong Country:** restored Cranky's platform and the Rare logo. In a prior comparison, 294 aligned logo frames matched the visible RGB555 reference. Jungle Hijinxs retains native cadence; 13 physical checkpoints were preserved in #99. [#68](https://github.com/ironangelo/sodium64/pull/68) · [#77](https://github.com/ironangelo/sodium64/pull/77) · [#78](https://github.com/ironangelo/sodium64/pull/78) · [#99](https://github.com/ironangelo/sodium64/pull/99)
 - **Zelda:** restored dark-room lighting, rain and lightning. The matched storm interval is 59.92 → **60.02 FPS** in #99; one fewer repeat and 20 exact regression checkpoints. [#70](https://github.com/ironangelo/sodium64/pull/70) · [#71](https://github.com/ironangelo/sodium64/pull/71) · [#99](https://github.com/ironangelo/sodium64/pull/99)
 - **Super Mario Kart:** reconstructed the lower map and road perspective, plus rear-view and retry-transition fixes. Mario Circuit 1's measured race window rose from 29.43 to **46.67 FPS** over successive changes; #99 preserved 67/67 physical rear-view/retry regression checkpoints. [#81](https://github.com/ironangelo/sodium64/pull/81) · [#82](https://github.com/ironangelo/sodium64/pull/82) · [#87](https://github.com/ironangelo/sodium64/pull/87) · [#93](https://github.com/ironangelo/sodium64/pull/93) · [#99](https://github.com/ironangelo/sodium64/pull/99)
 - **F-Zero:** improved road projection and distance shading. Mute City I's measured race window rose from 39.76 to **46.69 FPS**; #99 alone improved 43.68 → 46.69 (+6.89%), reducing repeated intervals from 191 to 145. [#82](https://github.com/ironangelo/sodium64/pull/82) · [#83](https://github.com/ironangelo/sodium64/pull/83) · [#85](https://github.com/ironangelo/sodium64/pull/85) · [#99](https://github.com/ironangelo/sodium64/pull/99)
@@ -41,6 +47,8 @@ The latest snapshot below is from **original N64 hardware**, not a desktop emula
 - **Super Metroid:** restored the full-add color effect in the tall shaft past the blue floor hatch through a guarded, general PPU compositor path. On real NTSC N64 hardware, four phase-matched active-picture frames matched the SNES reference exactly (57,344 RGB555 pixels each), with two earlier room checkpoints unchanged. Targeted Donkey Kong Country and Zelda regression runs preserved all 84 checked RGB/audio/input capture events; no persistent cadence loss in those measured routes. In a separate timing-only run of the repaired shaft (300 rendered guest frames, 5.0004 seconds), the candidate reached **59.995 rendered FPS** (299 presentations, 59.795/s). The old blank output is not a fidelity-equivalent control; this is an absolute measured result, not a speed-up, full-game, peak-cadence or audio-parity claim.
 
 - **Fixed-port VRAM MDMA:** batched eligible incrementing-source WRAM transfers to one VRAM byte port. On the matched #101 baseline, F-Zero improved from 47.51 to **48.64 FPS** (repeated in reverse order); Super Mario Kart from 47.56 to **48.20 FPS** and the demanding Pilotwings flight segment from 43.76 to **44.23 FPS** (one matched pair each). DKC, SMW and Zelda retained their checked output and cadence; all 67 Mario Kart rear-view/retry checkpoints matched in each witness run (no cadence claim for that route). All 640 capture records across 44 validation runs matched their respective reference and fresh control checkpoints.
+
+- **Mapped-source paired VRAM MDMA:** #104 groups eligible mode-1, incrementing mapped-source transfers to the paired VRAM byte ports, with generic fallback for other mappings and transfer shapes. Mario Circuit 1 improved from 48.20 to **49.04 FPS** (+1.74%; 102 to 94 repeated intervals in each matched order). F-Zero was essentially unchanged at 48.63 → 48.65 FPS, and targeted DKC, SMW, Zelda and Pilotwings runs showed no sustained cadence regression. The rear-view/give-up/retry test preserved all 31 selected image and all 31 selected audio/input checkpoints in each arm; no timing claim for that route. [#104](https://github.com/ironangelo/sodium64/pull/104)
 
 All results refer to specific hardware, inputs, settings and frame windows. The latest matched tests used frameskip 0 and full-rate audio; timing/audio and visual witnesses were taken in separate matched runs. Prior visual and audio fixes are regression-tested on unrelated control games.
 
