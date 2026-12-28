@@ -27,6 +27,7 @@
 .globl write_iomap
 
 .globl memory_init
+.globl tlbl_ret
 .globl tlbl_exception
 .globl tlbs_exception
 .globl tlbm_exception
@@ -646,7 +647,7 @@ tlbl_unk:
     srl t0, t0, 12
     andi t0, t0, 0x4
     lw k0, dsp1_reads(t0)
-    b tlbl_ret
+    j dsp1_read_pair_dispatch
     nop
 
 tlbl_skip:
