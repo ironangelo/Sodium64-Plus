@@ -111,10 +111,12 @@ timer_rates: // Lookup table for timer rates and offsets
 
 .align 5
 dsp_sample:
-    // Check if audio is enabled and schedule the next sample
-    lbu t0, audio_set
-    beqz t0, apu_execute
+    // Always run the full DSP sample; no fidelity-reducing audio mode.
+    b 1f
     addi a3, a3, -DSP_SAMPLE
+    nop
+    nop
+1:
 
     // Decrement the global timer once per sample
     lhu t0, dsp_timer

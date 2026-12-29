@@ -18,15 +18,9 @@
 */
 
 #include "defines.h"
-#ifdef SODIUM64_PROFILE
-.globl underclk_set
-#endif
-
-.globl layer_set
-.globl precision_set
-.globl skipped_set
-.globl audio_set
-#ifdef SODIUM64_REMOTE
+// Fixed metadata sampled by the private bridge and linked checks.
+.globl layer_set, precision_set, skipped_set, audio_set
+#if defined(SODIUM64_REMOTE) || defined(SODIUM64_PROFILE)
 .globl underclk_set
 #endif
 
@@ -36,49 +30,23 @@
 
 .align 4
 counter_set: .byte 0 << 2
-layer_set: .byte 0 << 2
-precision_set: .byte 2 << 2
-skipped_set: .byte 0 << 2
-audio_set: .byte 1 << 2
-underclk_set: .byte 0 << 2
+layer_set: .byte 0
+precision_set: .byte 8
+skipped_set: .byte 0
+audio_set: .byte 4
+underclk_set: .byte 0
 left_str: .string "<"
 right_str: .string ">"
 
 .align 4
 title_str: .string "SODIUM64 SETTINGS"
 counter_str: .string "FPS COUNTER"
-layer_str: .string "SUB LAYER ORDER"
-precision_str: .string "FRAME PRECISION"
-skipped_str: .string "FRAMES SKIPPED"
-audio_str: .string "AUDIO OUTPUT"
-underclk_str: .string "APU UNDERCLOCK"
+.space 75 // Keep the following string addresses and cache layout.
 
 .align 4
 on_str: .string "     ON "
 off_str: .string "    OFF "
-back_str: .string "   BACK "
-front_str: .string "  FRONT "
-lower_str: .string "  LOWER "
-low_str: .string "    LOW "
-medium_str: .string " MEDIUM "
-high_str: .string "   HIGH "
-higher_str: .string " HIGHER "
-max_str: .string "    MAX "
-zero_str: .string "      0 "
-one_str: .string "      1 "
-two_str: .string "      2 "
-three_str: .string "      3 "
-
-.align 4
-menu_items: .word counter_str, layer_str, precision_str, skipped_str, audio_str, underclk_str, 0
-menu_opts: .word toggle_opts, layer_opts, precision_opts, skipped_opts, toggle_opts, toggle_opts
-menu_sets: .word counter_set, layer_set, precision_set, skipped_set, audio_set, underclk_set
-
-.align 4
-toggle_opts: .word off_str, on_str, 0
-layer_opts: .word back_str, front_str, 0
-precision_opts: .word lower_str, low_str, medium_str, high_str, higher_str, max_str, 0
-skipped_opts: .word zero_str, one_str, two_str, three_str, 0
+.space 0x198 - (. - counter_set) // Preserve placement of the next data owner.
 
 .text
 .set noreorder
@@ -168,7 +136,7 @@ update_menu: // a0: framebuffer
 #endif
     // Open the settings menu if start is pressed
     jal get_pressed
-    li v1, 0 // Index
+    nop
     andi t0, v0, 0x10 // Start
     bnez t0, start_menu
     move t7, a0
@@ -204,108 +172,50 @@ draw_menu:
     jal draw_string
     addi a1, t7, 39 * 560 + 72 * 2
     addi t7, t7, 39 * 560 + 48 * 2
-    li t3, 0
-
-menu_loop:
-    // Draw a menu item on the left
-    lw a0, menu_items(t3)
-    beqz a0, menu_idle
+    // The FPS display is the sole preference. Draw its label and value
+    // directly, with no table of selectable emulation settings.
     addi t7, t7, 24 * 560
+    la a0, counter_str
     jal draw_string
     move a1, t7
-
-    // Draw the item's setting on the right
-    lw t0, menu_sets(t3)
-    lw t1, menu_opts(t3)
-    lbu t0, (t0)
-    add t1, t1, t0
-    lw a0, (t1)
+    lbu t0, counter_set
+    la a0, off_str
+    beqz t0, draw_fps_option
+    nop
+    la a0, on_str
+draw_fps_option:
     jal draw_string
     addi a1, t7, 128 * 2
-
-    // Move to the next item if not selected
-    bne t3, v1, menu_loop
-    addi t3, t3, 4
-
-    // Draw selectors around the current item
     la a0, left_str
     jal draw_string
     addi a1, t7, 128 * 2
     la a0, right_str
     jal draw_string
     addi a1, t7, 184 * 2
-    b menu_loop
-    nop
 
 menu_idle:
-    // Close the menu if start is pressed
     jal get_pressed
     nop
     andi t0, v0, 0x10 // Start
     bnez t0, menu_close
-
-    // Move to an upper item if up is pressed
-    andi t0, v0, 0x8 // Up
-    beqz t0, check_down
-    sltu t0, zero, v1
-    sll t0, t0, 2
-    b draw_menu
-    sub v1, v1, t0
-
-check_down:
-    // Move to a lower item if down is pressed
-    andi t0, v0, 0x4 // Down
-    beqz t0, check_left
-    nop
-    lw t0, menu_items + 4(v1)
+    andi t0, v0, 0x0C // Up and Down take priority over horizontal input
+    bnez t0, menu_idle
+    andi t0, v0, 0x02 // Left
+    bnez t0, set_counter
+    move t1, zero
+    andi t0, v0, 0x01 // Right
     beqz t0, menu_idle
     nop
-    b draw_menu
-    addi v1, v1, 4
-
-check_left:
-    // Decrease a setting value if left is pressed
-    andi t0, v0, 0x2 // Left
-    beqz t0, check_right
-    nop
-    lw t0, menu_sets(v1)
-    lbu t1, (t0)
-    sltu t2, zero, t1
-    sll t2, t2, 2
-    sub t1, t1, t2
+    lbu t0, counter_set
+    bnez t0, menu_idle
+    li t1, 4
+set_counter:
+    la t0, counter_set
     b draw_menu
     sb t1, (t0)
 
-check_right:
-    // Increase a setting value if left is pressed
-    andi t0, v0, 0x1 // Right
-    beqz t0, menu_idle
-    nop
-    lw t0, menu_sets(v1)
-    lbu t1, (t0)
-    lw t2, menu_opts(v1)
-    add t2, t2, t1
-    lw t2, 4(t2)
-    beqz t2, menu_idle
-    nop
-    addi t1, t1, 4
-    b draw_menu
-    sb t1, (t0)
-
+    .space 348 - (. - draw_menu)
 menu_close:
-    // Check if the APU underclock setting changed
-    lbu t0, underclk_set
-    lbu t1, apu_clock
-    li t2, APU_CYCLE
-    srl t0, t0, 2
-    sll t2, t2, t0
-    beq t1, t2, menu_return
-    nop
-
-    // Compiled cycle debits depend on the clock. Clear the lookup before
-    // the scheduler can reuse an old-clock block.
-    sb t2, apu_clock
-    jal apu_invalidate_jit
-    nop
     b menu_return
     nop
+    .space 52

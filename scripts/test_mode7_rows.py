@@ -139,8 +139,9 @@ def color_packets(memory, s):
                 exercise(slot, height, color, True, changes=pair, spans=spans, dual=True)
         for extra in (((54, 4),), ((54, 8),), ((54, 12),), ((48, 45), (49, 98)), ((46, 91),)):
             exercise(slot, 2, color, False, changes=pair + extra)
-        for opts in (dict(space=1080), dict(layers=1), dict(static=True), dict(light=15)):
+        for opts in (dict(space=1080), dict(static=True), dict(light=15)):
             exercise(slot, 1, color, False, changes=bounds, **opts)
+        exercise(slot,1,color,True,changes=bounds,spans=((81,125),),layers=4)
         exercise(slot, 1, color, True, changes=bounds, spans=((81, 125),), space=1088)
         exercise(slot, 9, color, False, changes=bounds)
         for pos, val in ((52, 0x30), (52, 0x60),
@@ -322,8 +323,7 @@ def early_blank(memory, s):
     # A second dirty line must not write past the handed stream, or
     # behind the start of the next queue. HDMA must still be reached.
     cpu = CPU(memory.copy())
-    for a, b in (('frame_done', 'cur_line'), ('cooldown', 'section_vals')):
-        assert (s[a] + 0x8000) >> 16 == (s[b] + 0x8000) >> 16
+    assert (s['frame_done'] + 0x8000) >> 16 == (s['cur_line'] + 0x8000) >> 16
     base = cpu.read(s['sect_queues'])
     other = cpu.read(s['sect_queues'] + 4)
     event = cpu.read(s['hcomp_cgram_event_queues'])
@@ -346,18 +346,17 @@ def early_blank(memory, s):
         cpu.memory_writes.clear()
         cpu.execute(s['m7_latched'], s['trigger_hdma'], 36)
         assert cpu.memory_writes == [(s['sect_status'] & 0x1fffffff, 2, 0x100)]
-    # The normal raster still emits the dirty section, with the selected
-    # precision's original cooldown increment and shift.
+    # The ordinary raster retains the fixed, previously default cooldown policy.
     cpu.write(s['frame_done'], 0, 1)
-    cpu.write(s['precision_set'], 8, 1)
+    cpu.write(s['precision_set'], 20, 1) # Retired marker cannot change rendering.
     cpu.write(s['cooldown'], 23, 1)
     cpu.write(s['section_ptr'], other + 64)
     cpu.write(s['cur_line'], 58, 2)
     cpu.execute(s['m7_latched'], s['trigger_hdma'], 220)
     assert cpu.read(other + 63, 1) == 57
     assert cpu.read(s['hcomp_cgram_event_count'], 2) == 1024
-    assert cpu.read(s['cooldown'], 1) == (23 + cpu.read(s['section_vals'] + 11, 1)) & 255
-    assert cpu.read(s['sect_status'], 2) == 23 >> cpu.read(s['section_vals'] + 9, 1)
+    assert cpu.read(s['cooldown'], 1) == 24
+    assert cpu.read(s['sect_status'], 2) == 23 >> 2
 
 
 def overlay(memory, s, rsp_path):

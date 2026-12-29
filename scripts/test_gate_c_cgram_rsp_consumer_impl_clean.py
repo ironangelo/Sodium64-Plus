@@ -110,7 +110,7 @@ def prove_inherited_typed_producer() -> None:
         if required not in cg:
             raise AssertionError(f"inherited typed color-event drift: {required!r}")
 
-    frame = extract(ppu, "rsp_frame:", "ignore_frame:")
+    frame = extract(ppu, "rsp_frame:", "frame_submit_end:")
     for required in (
         "lw t0, hcomp_cgram_event_queues(t5)",
         "sw t0, DMEM(HCOMP_CGRAM_EVENT_CURSOR)",

@@ -68,7 +68,7 @@ Before using a result for an architecture decision, verify:
 - frameskip setting;
 - APU clock and JIT reset state;
 - audio setting;
-- precision setting;
+- fixed section-policy identifier (legacy diagnostic field);
 - emulator/hardware environment;
 - virtual frame-budget signal.
 
@@ -83,7 +83,7 @@ For target measurements verify and record:
 - frameskip `0`;
 - APU clock `21`;
 - audio enabled;
-- precision setting `8`;
+- legacy fixed-policy identifier `8`;
 - exact ROM/workload hash;
 - exact Sodium64 SHA / ELF / map / artifact;
 - complete guest-frame/VI measurement boundaries;
@@ -184,7 +184,7 @@ Replacement run: `35114866448`
 
 Artifact: `sodium64-ares-profile-matrix`, ID `10454678803`.
 
-Road-to-1.0 measurement conditions include frameskip `0`, APU clock `21`, audio enabled, and precision setting `8`.
+Road-to-1.0 measurement conditions include frameskip `0`, APU clock `21`, audio enabled, and legacy fixed-policy identifier `8`.
 
 | workload | samples | S-CPU | APU JIT | APU static | DSP | PPU | DMA | VRAM/RSP wait | VI wait |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

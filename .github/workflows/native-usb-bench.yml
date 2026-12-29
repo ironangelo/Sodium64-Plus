@@ -37,6 +37,9 @@ jobs:
           python3 scripts/check_rsp_branch_delay_slots.py build_usb_bench/src/rsp_main.elf build_usb_bench/src/rsp_mode7.elf
           python3 scripts/test_rsp_decode_cursor.py build_usb_bench/src/rsp_main.elf build_usb_bench/src/rsp_mode7.elf --json-output usb-decoder-cursor-proof.json
           python3 scripts/test_dsp_gain_owner.py build_usb_bench/sodium64-usb-bench.elf
+          python3 scripts/test_fixed_section_policy.py build_usb_bench/sodium64-usb-bench.elf --menu
+          python3 scripts/test_fixed_render_policy.py build_usb_bench/sodium64-usb-bench.elf
+          python3 scripts/test_fixed_audio_clock.py build_usb_bench/sodium64-usb-bench.elf
           python3 scripts/test_apu_lookup_reset.py build_usb_bench/sodium64-usb-bench.elf
           python3 scripts/test_spc_address_wrap.py build_usb_bench/sodium64-usb-bench.elf
           python3 scripts/test_apu_known_io_read.py build_usb_bench/sodium64-usb-bench.elf

@@ -122,7 +122,8 @@ jit_lookup_live_groups: .byte 0:512
 jit_read8: // a0: address - v0: value
     // Read a byte from memory, count cycles, and increment the address.
     // Preserve the helper's historical clobber contract: only v0/t0/t1.
-    lbu v0, apu_clock
+    li v0, APU_CYCLE
+    nop
     lw t0, jit_block_cycles
     addiu t0, t0, 1
     sw t0, jit_block_cycles
@@ -142,7 +143,8 @@ jit_charge_cycles: // t0: additional guest cycles missing from fetch/data accoun
     lw t1, jit_block_cycles
     addu t1, t1, t0
     sw t1, jit_block_cycles
-    lbu t1, apu_clock
+    li t1, APU_CYCLE
+    nop
     mult t0, t1
     mflo t0
     jr ra
@@ -156,7 +158,8 @@ jit_emit_runtime_cycles: // t0: conditional guest cycles to debit at runtime
     lw t1, jit_block_cycles
     addu t1, t1, t0
     sw t1, jit_block_cycles
-    lbu t1, apu_clock
+    li t1, APU_CYCLE
+    nop
     mult t0, t1
     mflo t0
     sub t0, zero, t0
@@ -651,9 +654,13 @@ jit_select_return:
     xori t2, t2, 0x3ff
     beqz t2, jit_emit_return
     nop
-    lbu t1, apu_clock
-    bne t1, APU_CYCLE, jit_emit_return
+    // Full-rate SPC700 is invariant; retain the linked continuation layout.
+    b 1f
     nop
+    nop
+    nop
+    nop
+1:
     la t2, apu_ram
     addu t2, t2, s0
     lbu t1, 0(t2)

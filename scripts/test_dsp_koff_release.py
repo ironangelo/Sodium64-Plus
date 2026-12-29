@@ -94,6 +94,7 @@ def main():
         put('cur_samples',10000,2,16*voice+6)
         write_mask(1<<voice)
         for sample in range(1,259):
+            put('audio_set',(sample-1)&255,1)
             cpu.pattern();cpu.execute(s['dsp_sample'],stop=s['apu_execute'])
             expected=max(0,2047-8*sample)
             assert read('envelopes',2,16*voice)==expected

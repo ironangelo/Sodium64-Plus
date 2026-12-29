@@ -84,7 +84,7 @@ def window_submission(elf):
             memory.update(enumerate(original, base & 0x1fffffff))
             for address in (base + 2, base + 52, base + 57, base + 61, base + 62,
                             base + 64 + 62, base + 191, symbols['vram'] + 1854,
-                            symbols['layer_set'], symbols['hcomp_cgram_event_overflow'], palette + 1):
+                            symbols['hcomp_cgram_event_overflow'], palette + 1):
                 old = cpu.read(address, 1)
                 cpu.write(address, old ^ (32 if address == symbols['vram'] + 1854 else 1), 1)
                 cpu.memory_writes.clear()
@@ -95,6 +95,9 @@ def window_submission(elf):
                 assert cpu.blob(chart, 12) == normal and cpu.regs[12:15] == saved
                 cpu.write(address, old, 1)
             assert cpu.blob(base, 192) == original
+            # Legacy front marker cannot disable a proved clip path.
+            cpu.write(symbols['layer_set'],4,1);cpu.execute(symbols['clip_check']);assert cpu.regs[3]==192
+            cpu.write(symbols['layer_set'],0,1)
             cpu.execute(symbols['clip_frame'], stop=symbols['update_menu'])
             assert cpu.regs[4] == framebuffer and cpu.regs[12:15] == saved
             assert cpu.blob(base, 192) == expected
@@ -194,8 +197,9 @@ def color_addition(elf):
                 expected_writes = [(s['pal_epoch_owner']&0x1fffffff,4,0)] if 'pal_epoch_owner' in s else []
                 assert cpu.memory_writes == expected_writes and cpu.regs[12:15] == saved
                 assert cpu.regs[8] & 0xffffffff == s['vram']
-                assert cpu.regs[3] == (length if fault is None else 0), fault
-                if fault is None:
+                accepted=fault is None or fault==s['layer_set']
+                assert cpu.regs[3] == (length if accepted else 0), fault
+                if accepted:
                     assert cpu.cache_ops == [(0x11, (p ^ 0x20000000) + i)
                                              for p, size in ((rows, length), (obj, 512))
                                              for i in range(0, size, 16)]
@@ -203,11 +207,11 @@ def color_addition(elf):
                 cpu.regs[4] = 0x1234
                 cpu.execute(s['half_install'], stop=s['update_menu'])
                 assert cpu.regs[12:15] == saved and cpu.regs[4] == 0x1234
-                assert cpu.blob(chart, 16) == (target if fault is None else normal)
+                assert cpu.blob(chart, 16) == (target if accepted else normal)
                 irq = [v for a, _, v in cpu.memory_writes if a == 0x4300000]
                 assert irq == ([0x800] if previous >> 31 else [])
-                if fault is not None:
-                    cpu.write(fault, prev, 1)
+                if fault is not None:cpu.write(fault,prev,1)
+                if not accepted:
                     assert cpu.blob(rows, length) == original
                 elif target == masked:
                     assert cpu.read(0xa4000f44) == length and cpu.read(0xa4000f64) == 0
@@ -420,7 +424,7 @@ def fixed_subtraction(elf):
             c.write(symbols['section_ptr'], src + 192)
             if 'pal_epoch_flags' in symbols:
                 c.write(symbols['pal_epoch_flags'] + slot, 3 if not mask else 0, 4)
-            c.execute(symbols['skip_reset'], stop=symbols['palette_ready'])
+            c.execute(symbols.get('submit_sections',symbols.get('skip_reset')), stop=symbols['palette_ready'])
             if 'pal_epoch_flags' in symbols and not mask:
                 assert c.read(symbols['pal_epoch_flags'] + slot, 4) == 3
             assert c.blob(src, 128) == current and c.regs[13] == slot
@@ -452,7 +456,7 @@ def fixed_subtraction(elf):
                 c.write(symbols['section_ptr'], src + 192)
                 if 'pal_epoch_flags' in symbols:
                     c.write(symbols['pal_epoch_flags'] + slot, 3 if not bad else 0, 4)
-                c.execute(symbols['skip_reset'], stop=symbols['palette_ready'])
+                c.execute(symbols.get('submit_sections',symbols.get('skip_reset')), stop=symbols['palette_ready'])
                 if 'pal_epoch_flags' in symbols and not bad:
                     assert c.read(symbols['pal_epoch_flags'] + slot, 4) == 3
                 assert bool(c.read(src + 38, 2)) == bad, (slot, sc, x, y, page)
@@ -509,7 +513,7 @@ def black_main(elf):
         run(False, symbols['vram'] + 0x601f, 1)
         run(False, symbols['cgram'] + 254, 1, 2)
         run(False, symbols['oam_ptr'], obj + 1088, 4)
-        run(False, symbols['layer_set'], 4)
+        run(True, symbols['layer_set'], 4)
         run(False, symbols['vblank_line'], 240)
         run(False, base + 62, 0)
         for offset in (38, 40, 42, 50, 55, 56, 57, 58, 59, 60, 61, 62, 63):

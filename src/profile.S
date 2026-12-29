@@ -188,8 +188,10 @@ profile_init:
     sb zero, skipped_set
     li t0, 4
     sb t0, audio_set
-    li t0, 8
-    sb t0, precision_set
+    // Policy is fixed; retain linked profile code placement.
+    nop
+    nop
+    nop
 
     la t0, hw_profile_phase
     sb zero, 0(t0)
@@ -392,7 +394,8 @@ hw_profile_finalize:
     lbu k1, audio_set
     la k0, hw_profile_hdr_audio
     sw k1, (k0)
-    lbu k1, precision_set
+    li k1, 8 // Legacy v2 header policy identifier
+    nop
     la k0, hw_profile_hdr_precision
     sw k1, (k0)
     lbu k1, frame_count

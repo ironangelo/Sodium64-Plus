@@ -129,7 +129,7 @@ The N64 controller's C-buttons serve as the four SNES face buttons.
 
 In the settings menu, use the D-pad to navigate and change options; press Start again to return to the game.
 
-For fidelity-focused play and comparable testing, leave **Frames Skipped = 0**, **Audio Output = On**, and **APU Underclock = Off**. Frame Precision defaults to Medium. The FPS Counter can be enabled for observation, but it does not by itself establish frame pacing, stereo fidelity, or native SNES timing. Legacy adjustment options remain available; speed achieved by skipping frames or underclocking the audio processor is not credited toward the project's native-speed goal.
+The emulator uses one fixed rendering and full-rate audio policy. There are no graphics-precision, layer-order, frame-skip, audio-disable, or APU-underclock settings. The optional FPS Counter can be enabled for observation, but it does not by itself establish frame pacing, stereo fidelity, or native SNES timing.
 
 ## Compatibility and limitations
 

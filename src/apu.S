@@ -113,7 +113,6 @@ apu_poll_tag: .word 0
 jit_lookup: .word 0:0x10000
 
 .equ SPC_HALT, apu_halt - apu_count
-.equ SPC_CLOCK, apu_clock - apu_count
 .equ SPC_TAGS, jit_tags - apu_count
 .equ SPC_LOOKUP, jit_lookup - apu_count
 
@@ -206,7 +205,8 @@ apu_halted:
     move a0, s0
     jal apu_read8
     nop
-    lbu t0, apu_clock
+    li t0, APU_CYCLE
+    nop
     j cpu_execute
     sub s3, s3, t0
 
@@ -215,10 +215,11 @@ apu_read8: // a0: address - v0: value
     // Charge the bus read before I/O handlers observe timer deadlines.
     // Known ports provide their own value; only RAM and fallback ports need
     // the backing-memory load below.
-    lbu t0, apu_clock
     andi t2, a0, 0xFFF0
-    beq t2, 0xF0, io_read8
-    sub s3, s3, t0
+    bne t2, 0xF0, read_unk
+    addi s3, s3, -APU_CYCLE
+    j io_read8
+    nop
 
 read_unk: // Unknown I/O ports read the same mapped backing byte as RAM.
     // Only the upper 64 bytes can be mapped to the IPL ROM.
@@ -258,7 +259,7 @@ apu_write8_with_base:
     sll t1, t1, 2
     addu t1, t0, t1
     lw t2, %lo(SPC_TAGS)(t1)
-    lbu t0, %lo(SPC_CLOCK)(t0)
+    li t0, APU_CYCLE
     addi t2, t2, 1
     sw t2, %lo(SPC_TAGS)(t1)
 

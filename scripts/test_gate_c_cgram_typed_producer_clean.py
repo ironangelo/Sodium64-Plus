@@ -134,7 +134,7 @@ def prove_source() -> None:
     if "li t1, JIT_BUFFER - 8" not in clear:
         raise AssertionError("boot clear upper bound drift")
 
-    data = extract(ppu, "pal_queues:", ".align 4\n// Values that control")
+    data = extract(ppu, "pal_queues:", ".align 4\n// Retired precision table")
     for anchor in (
         "hcomp_raw_pal_queues: .word HCOMP_RAW_PALETTE_QUEUE1, HCOMP_RAW_PALETTE_QUEUE2",
         "hcomp_cgram_base_queues: .word HCOMP_CGRAM_BASE_QUEUE1, HCOMP_CGRAM_BASE_QUEUE2",
@@ -235,7 +235,7 @@ def prove_source() -> None:
     if cg.index("lbu t2, %lo(frame_done)($1)") > cg.index("sw t3, 0(t4)"):
         raise AssertionError("early-frame-close guard occurs after store")
 
-    rf = extract(ppu, "rsp_frame:", "ignore_frame:")
+    rf = extract(ppu, "rsp_frame:", "frame_submit_end:")
     handoff = rf.index("sw t0, DMEM(HCOMP_CGRAM_EVENT_CURSOR)")
     select = rf.rfind("lw t0, hcomp_cgram_event_queues(t5)", 0, handoff)
     semaphore = rf.index("lw t0, 0xA404001C")
