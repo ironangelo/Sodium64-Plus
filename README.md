@@ -24,19 +24,19 @@ These are **gameplay measurements on an original NTSC Nintendo 64** with an Expa
 | Donkey Kong Country | Jungle Hijinxs | Not measured / Not measured | **60.10** | [#107][107] |
 | The Legend of Zelda: A Link to the Past | Leaving Link's house into the storm | Not measured / Not measured | **60.10** | [#107][107] |
 | Super Metroid | Vertical shaft beyond the blue floor hatch | 100% (4 frames) / Not measured | **60.00** | [#103][103] |
-| Super Mario Kart | Mario Circuit 1, single-player race | 100% (4 frames) / Not measured | **59.56** | [#116][116] |
-| F-Zero | Mute City I race | 96.87% (1 frame) / Not measured | **55.76** | [#116][116] |
-| Pilotwings | Early flight | Not measured / Not measured | **58.13** | [#116][116] |
+| Super Mario Kart | Mario Circuit 1, single-player race | 100% (4 frames) / Not measured | **59.64** | [M5][m5] |
+| F-Zero | Mute City I race | 96.87% (1 frame) / Not measured | **55.76** | [M5][m5] |
+| Pilotwings | Early flight | Not measured / Not measured | **60.08** | [M5][m5] |
 
 [103]: https://github.com/ironangelo/Sodium64-Plus/pull/103
 [107]: https://github.com/ironangelo/Sodium64-Plus/pull/107
-[116]: https://github.com/ironangelo/Sodium64-Plus/pull/116
+[m5]: docs/HARDWARE_RESULTS.md#mode-7-gameplay-on-m5
 
 **Visual scores cover only the frames counted in the table.** They measure exact color matches across the full SNES picture. Kart needed a different menu input to start the same single-player race. The F-Zero sample comes before the first turn, where the racing lines diverge. Other unscored routes lack a matching game state or camera position.
 
 Audio accuracy requires a synchronized SNES recording. We checked digital samples and DSP state across Sodium64+ builds. An independent audio comparison is still pending.
 
-These averages cover specific scenes. They can hide brief slowdowns or repeated frames. *Super Metroid* rounds from 59.995 FPS, with 299 new images presented over 300 refreshes. *Pilotwings* averaged 47.61 FPS over a longer flight on #106.
+These averages cover specific scenes. They can hide brief slowdowns or repeated frames. *Super Metroid* rounds from 59.995 FPS, with 299 new images presented over 300 refreshes. *Pilotwings* reached 60.08 FPS with no repeated refreshes in either 400-frame early-flight pass on M5. Other flight segments have not been timed on M5; the longer #106 flight averaged 47.61 FPS.
 
 See [frame ranges, input sequences, comparisons and limitations](docs/HARDWARE_RESULTS.md#tested-games-and-performance).
 
@@ -74,7 +74,7 @@ Use the D-pad in the menu to toggle the optional FPS counter. The counter alone 
 
 ## Compatibility and limitations
 
-- This emulator is experimental. Complex Mode 7 scenes, color math, windows and timing-sensitive effects can still show errors, including intermittent track corruption. The measured *F-Zero* race follows a different trajectory from the SNES reference. The three Mode 7 routes above and some scenes in *A Link to the Past* still run below native speed.
+- This emulator is experimental. Complex Mode 7 scenes, color math, windows and timing-sensitive effects can still show errors, including intermittent track corruption. The measured *F-Zero* race follows a different trajectory from the SNES reference. The two measured Mode 7 racing routes above and some scenes in *A Link to the Past* still run below native speed. Other demanding scenes can also slow down.
 - DSP-1 support is partial. Super FX, Super FX 2 and SA-1 support is planned.
 - The public build has no save states. Cartridge SRAM saving depends on your game and flashcart setup. Keep backups.
 - PAL and NTSC have different target refresh rates. Most tests use NTSC. Analog audio quality and controller-to-screen latency have limited test coverage.

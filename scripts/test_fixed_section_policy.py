@@ -31,11 +31,23 @@ def reset(c,s,marker,cool):
 def table(c,s):
  assert not any(k in s for k in ('menu_items','menu_sets','menu_opts','toggle_opts','menu_loop','layer_str','skipped_str','audio_str','underclk_str'))
  assert c.blob(s['counter_str'],12)==b'FPS COUNTER\0'
- # The old data slot is clear. The helper occupies the unreachable
- # text between the FPS store and the exit branch.
+ # The retired settings area contains only two bounded code regions
+ # around the terminated FPS strings. Check every remaining gap.
  base=s['counter_set']
  first=s['off_str']+len(b'    OFF \0')
- assert first==base+0x92 and c.blob(first,0x198-0x92)==bytes(0x198-0x92)
+ assert first==base+0x92 and c.blob(first,2)==bytes(2)
+ h=s['hdma_matrix_select']
+ d=s['m7_dirty_page']
+ assert h==base+0x30 and h+80==s['on_str']==base+0x80
+ assert c.blob(s['counter_str']+12,2)==bytes(2)
+ assert c.blob(s['on_str'],18)==b'     ON \0    OFF \0'
+ assert d==base+0x94 and s['m7_dirty_select']==d+208
+ assert c.blob(d+256,4)==bytes(4) and d+260==base+0x198
+ for pc,label in ((s['hdma_ready']+24,'hdma_matrix_select'),(h+64,'hdma_matrix'),
+                  (h+72,'hdma_generic_ready'),(d+200,'m7_row'),
+                  (d+240,'m7_next'),(d+248,'m7_checked')):
+  assert c.read(pc)==0x08000000|((s[label]>>2)&0x3ffffff)
+ for pc in (h+68,h+76,d+244,d+252):assert c.read(pc)==0
  start=s['cpu_try_negative_poll']
  end=s['negative_poll_exit']+8
  assert start==s['set_counter']+16 and end==start+200==s['menu_close']

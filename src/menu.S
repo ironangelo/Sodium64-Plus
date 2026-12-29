@@ -41,12 +41,19 @@ right_str: .string ">"
 .align 4
 title_str: .string "SODIUM64 SETTINGS"
 counter_str: .string "FPS COUNTER"
-.space 75 // Keep the following string addresses and cache layout.
+// Cold HDMA cases fit in the unused 80 bytes before on_str.
+// Never change the menu's string addresses or the next cache line.
+.balign 4
+#include "hdma_matrix.inc"
+.space 0x80 - (. - counter_set)
 
 .align 4
 on_str: .string "     ON "
 off_str: .string "    OFF "
-// Keep the retired settings area clear and all following data in place.
+// The cold Mode 7 check fits in the retired settings space. Neither
+// the strings nor any later owner move, including the USB build.
+.balign 4
+#include "m7_dirty.inc"
 .space 0x198 - (. - counter_set)
 
 .text
