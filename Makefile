@@ -124,6 +124,8 @@ $(BUILD_DIR)/src/rsp_clip.o $(BUILD_DIR)/src/rsp_mode7.o: Makefile
 # Append the affine overlay after the original DSP and PPU data.
 $(BUILD_DIR)/src/rsp_zrows.o: Makefile
 $(BUILD_DIR)/src/apu.o: src/cpu_layout.ld
+$(BUILD_DIR)/src/apu_alu.o: src/cpu_lda16_dsp.inc
+$(BUILD_DIR)/src/menu.o: src/m7_dirty.inc src/hdma_matrix.inc
 $(BUILD_DIR)/src/ppu.o: src/scale_rows.inc src/mode7_memory.ld
 $(BUILD_DIR)/%.o: %.S
 	@mkdir -p $(dir $@)

@@ -2,7 +2,7 @@
 
 [Back to Sodium64+](../README.md) · [Validation methods](VALIDATION.md) · [Roadmap](ROADMAP.md)
 
-This archive preserves measurements and development history through [#116](https://github.com/ironangelo/Sodium64-Plus/pull/116). The [gameplay table](../README.md#tested-games-and-performance) identifies the build for each result.
+This archive preserves measurements and development history through [M5](#mode-7-gameplay-on-m5). The [gameplay table](../README.md#tested-games-and-performance) identifies the build for each result.
 
 ## Tested games and performance
 
@@ -80,6 +80,24 @@ For F-Zero, an earlier test established a five-frame offset by the Grand Prix cl
 The other routes have partial comparisons. Mario's timer and score disagree within the level. Donkey Kong's camera and lives display differ. At frame 4080 Link is standing in one capture and still in bed in the other. In Pilotwings, the altimeters read 299 and 300 feet at frame 3500, then 240 and 245 at 3900. These samples cannot isolate rendering differences.
 
 **Audio method.** The current N64 test exports a circular buffer of 2,048 stereo PCM sample pairs, the write position, active voices and 128 DSP registers. An independent percentage requires matching the SNES sample clock, starting state, channel order and sample phase before comparing digital samples. The available reference captures lack that synchronized stream. No percentage is inferred from agreement between Sodium64+ builds.
+
+### Mode 7 gameplay on M5
+
+The CPU avoids redundant mapped DSP-1 port dispatch when the effective address, memory map and I/O flags allow it. Guarded Mode 7 row reuse skips unaffected map rows, and eligible four-byte HDMA matrix transfers use two paired writes while preserving the old register and timing behavior. Shorter DSP volume and release sequences preserve the guest clock and signed products. The generic paths remain for other cases; no game-specific profiles or frame skipping are used.
+
+We ran #116, M5, M5, #116 on the original NTSC Nintendo 64 with the same controller routes and frame intervals above. FPS divides the number of rendered frames by combined elapsed time across the two passes. Time changes use unrounded measurements; repeats are averages per pass. The final column shows the slowest 60 consecutive presentation intervals, in VI refreshes, across either pass.
+
+| Gameplay route | #116 FPS | M5 FPS | Time change per frame | Repeats | Slowest window |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mario Circuit 1 | 59.56 | 59.64 | -0.023 ms | 3.5 → 3 | 62 → 61 |
+| Mute City I | 55.76 | 55.76 | -0.001 ms | 39 → 39 | 67 → 67 |
+| Pilotwings early flight | 58.10 | 60.08 | -0.567 ms | 13 → 0 | 64 → 60 |
+
+Pilotwings is the material improvement: both 400-frame candidate passes presented all 400 frames with no repeated intervals, and every rolling window of 60 intervals took exactly 60 refreshes. In each candidate pass, 399 presentations were counted when the render timer stopped and the last presentation appeared at the following refresh. This is a native-cadence measurement of that flight window (3500–3900), not a full-game speed guarantee. Kart and F-Zero are neutral controls, not material performance gains.
+
+The 26 native hardware boots and menu returns included 12 timing runs, eight visual runs and six audio/input runs. All 41 full 280 × 240 image captures across eight routes matched #116 without masks. Six paired endpoints matched all 8,192 digital PCM bytes, buffer position, enabled voices, 128 DSP registers and controller state. The SPC700 ran at full clock, DSP active, with frame skipping disabled. Thirty-one linked local regression checks also passed across the normal, remote, profile and hardware builds. These sampled comparisons do not measure analog audio, controller-to-screen latency, or full-game accuracy against the SNES.
+
+Super Metroid's frame 5930 also matched Snes9x frame 5932 at every one of the 57,344 active RGB555 pixels. The independent accuracy limitations above still apply; F-Zero's trajectories diverge beyond the first turn. The 295 pixel differences seen in the Ares preflight at the HUD locations matched the independently aligned SNES reference on the N64. No overall accuracy percentage is derived from these preflight checks.
 
 ### Mode 7 gameplay on [#116](https://github.com/ironangelo/Sodium64-Plus/pull/116)
 
