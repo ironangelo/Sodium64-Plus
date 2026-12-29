@@ -46,10 +46,7 @@ counter_str: .string "FPS COUNTER"
 .align 4
 on_str: .string "     ON "
 off_str: .string "    OFF "
-// Retired settings leave 248 bytes in this loaded page. Place the
-// 65C816 helper there without moving a data owner or growing the image.
-.space 0xa0 - (. - counter_set)
-#include "cpu_pair.inc"
+// Keep the retired settings area clear and all following data in place.
 .space 0x198 - (. - counter_set)
 
 .text
@@ -218,8 +215,10 @@ set_counter:
     b draw_menu
     sb t1, (t0)
 
-    .space 348 - (. - draw_menu)
+// This 200-byte slot is skipped by both menu paths. Moving the BMI
+// helper here separates its I-cache lines from the Mode 7 writes.
+#include "cpu_pair.inc"
+
 menu_close:
     b menu_return
     nop
-    .space 52
