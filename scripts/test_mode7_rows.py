@@ -366,14 +366,66 @@ def early_blank(memory, s):
     assert cpu.read(s['sect_status'], 2) == 23 >> 2
 
 
+def projection_cache(words):
+    """Check the linked cache geometry, empty tags and lane carry."""
+    def at(offset, *ops):
+        assert words[offset // 4:offset // 4 + len(ops)] == ops, hex(offset)
+
+    # Clear map tags to zero. Character IDs use 16-bit tags cleared to FFFF.
+    at(0x034, 0x4a0e73ac, 0x24090ae0, 0x240a0b60, 0x4a0e736b,
+       0x25290010, 0x152afffe, 0xe92e207f, 0x2417807f)
+    at(0x064, 0x24100a20, 0xea0d2005, 0xea0d2006)
+    at(0x300, 0x01764823, 0x1137002d, 0x00097142, 0x01c97026,
+       0x31ce03f8, 0x000e68c2, 0x81a80ae0, 0x00097a03, 0x312b0006)
+    at(0x32c, 0x25c40600, 0x31257ff8)
+    at(0x344, 0xa1af0ae0)
+    # A map line has eight bytes. The slot and signed tag together
+    # must name a unique line even for the first and last pages.
+    seen = {}
+    for key in range(0, 0x8000, 2):
+        descriptor = signed(key | 0x8000, 16)
+        assert descriptor != signed(0x807f, 16)
+        slot = ((descriptor ^ (descriptor >> 5)) & 0x3f8) >> 3
+        tag = descriptor >> 8
+        assert -128 <= tag < 0 and 0xae0 + slot < 0xb60
+        assert seen.setdefault((slot, tag), key & ~7) == key & ~7
+        assert 0x600 + 8 * slot + (key & 6) + 1 < 0xa00
+    assert len(seen) == 4096
+
+    # SPV starts at element eight and shifts the lane constants by seven.
+    at(0x0f4, 0xea12340e, 0xea123416, 0x24081012, 0xa4080ad0)
+    at(0x36c, 0x000f7082, 0x01cf7026, 0x31ce0047, 0x91ce0a90)
+    at(0x384, 0x95c80a70, 0x000eb180, 0x26d60100)
+    at(0x3a4, 0xa5cf0a70)
+    table = {base + i: (i << 8) >> 7
+             for base in (0xa90, 0xad0) for i in range(8)}
+    table.update({0xad0: 16, 0xad1: 18})
+    slots = {}
+    for tile in range(256):
+        key = tile ^ (tile >> 2)
+        entry = table[0xa90 + (key & 0x47)]
+        assert entry % 2 == 0 and 0xa70 + entry + 1 < 0xa84
+        assert 0x100 + (entry << 6) + 127 < 0x600
+        # Splitting a set must never introduce a collision between
+        # characters that previously occupied separate slots.
+        assert slots.setdefault(entry, key & 7) == key & 7
+    assert len(slots) == 10
+
+    # Broadcast lane seven after the comparison and preserve it across LRV.
+    at(0x1a8, 0x4a0c2b21, 0x4a113b67, 0x4be5732a)
+    at(0x27c, 0xea052003, 0xcaac2801)
+    at(0x298, 0x4a0c2b21, 0xc9740380, 0x4a113b67, 0xea072001, 0x4be5732a)
+
+
 def gather_links(code, slot):
     """Use the runtime IMEM address to check each BLTZAL return PC."""
     words = struct.unpack('>250I', code)
+    projection_cache(words)
     # On a map change, mask out the 32-byte IMEM segment, scale it down
     # and read the current pixel offset from the A30 halfword array.
     decode = (0x33e60fe0, 0x00063102, 0x94c609da)
     decoders = [i for i in range(len(words)) if words[i:i + 3] == decode]
-    assert len(decoders) == 1 and words[decoders[0] - 1] == 0x916f0501
+    assert len(decoders) == 1 and words[decoders[0] - 1] == 0x916f0601
     calls = [i for i, op in enumerate(words) if op >> 26 == 1 and op >> 16 & 31 == 16]
     assert len(calls) == 8
     targets = set()

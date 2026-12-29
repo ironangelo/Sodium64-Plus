@@ -87,16 +87,26 @@ dir_cycles_done:
     // Emit code to load a value from a zero page address
     EMIT_OP SLL(A0, S1, 3)
     EMIT_OP ANDI(A0, A0, 0x100)
+    // Both possible pages are ordinary RAM if the operand is below F0.
     beqz t8, dir_skip
-    nop
+    sltiu t1, v0, 0xF0
     la t0, apu_read8
-    jal emit_jal
+    jal emit_fixed_read
     nop
 dir_skip:
     li t0, ORI(A0, A0, 0)
     or t0, t0, v0
     j emit_op
     move ra, gp
+
+// Replace the target in t0 only for statically proven ordinary RAM.
+// Both emitted JALs retain one guest bus cycle and the original delay slot.
+emit_fixed_read:
+    beqz t1, emit_jal_guest_bus
+    nop
+    lui t0, %hi(apu_read8_ram)
+    j emit_jal_guest_bus
+    addiu t0, t0, %lo(apu_read8_ram)
 
 .align 5
 apu_drxa: // aa+X
@@ -282,6 +292,14 @@ abs_skip:
     j emit_op
     move ra, gp
 
+// Keep every port and the switchable IPL window on the full path.
+emit_absolute_read:
+    andi t1, t7, 0xFFF0
+    beq t1, 0xF0, emit_jal_guest_bus
+    li t1, 0xFFC0
+    b emit_fixed_read
+    sltu t1, t7, t1
+
 .align 5
 apu_absr: // aaaa
     // Get the 16-bit immediate address
@@ -292,9 +310,9 @@ apu_absr: // aaaa
     sll t0, v0, 8
     or t7, t7, t0
 
-    // Emit code to load a value from an absolute address
+    // The complete address is already known at compile time.
     la t0, apu_read8
-    jal emit_jal
+    jal emit_absolute_read
     nop
     li t0, ORI(A0, ZERO, 0)
     or t0, t0, t7

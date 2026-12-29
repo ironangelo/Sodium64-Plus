@@ -665,6 +665,7 @@ emit_jal: // t0: target
     bne t0, t1, emit_jal_encode
     nop
 
+.globl emit_jal_guest_bus
 emit_jal_guest_bus:
     lw t1, jit_block_cycles
     addiu t1, t1, 1

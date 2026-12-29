@@ -44,16 +44,17 @@
 // A nonnegative halfword selects a pixel from the current character.
 // Negative halfwords carry the map key. Only a change needs a second
 // load from the parallel array of character offsets.
-// Shift the keys in A50 by one pixel using the preceding group's last
-// key in A4E. Save all eight offsets in A30 for the slow path.
+// Seed the first group's comparison with the sentinel from A4E.
+// Later groups carry lane seven in v12 and replace just lanes 1..7
+// with the first seven keys from A50. A30 holds the pixel offsets.
 .macro compare_lanes
-    sqv $v05, 0, 16, s7
+    sqv $v05, 0, 48, s0
     vor $v17, $v05, $v15, 15
     lqv $v12, 0, 0, s5
     lrv $v12, 0, 16, s5
-    ssv $v05, 14, 0, s5
     veq $v12, $v05, $v12, 0
     vmrg $v13, $v07, $v17, 0
+    vor $v12, $v14, $v05, 15
 .endm
 
 .data
@@ -76,23 +77,26 @@ project:
     move a1, s8
     .word 0x0c0007c3 // jal dma_write
     li a2, MODE7_BOUNDS - VRAM_TABLE - 1
-    li t0, -1
-    li t1, 0x900
-    li t2, 0xa10
+    // The 128 map tags fit in AE0..B5F. A valid tag is a negative
+    // signed byte. The character tags in A70..A83 are unsigned IDs
+    // in halfwords and use FFFF for empty. Neither reaches MODE7_BOUNDS.
+    vxor $v14, $v14, $v14, 0
+    li t1, 0xae0
+    li t2, MODE7_BOUNDS
+    vnor $v13, $v14, $v14, 0
 clear_tags:
-    sw t0, 0(t1)
-    sw t0, 4(t1)
-    sw t0, 8(t1)
     addiu t1, t1, 16
     bne t1, t2, clear_tags
-    sw t0, -4(t1)
-    li s7, 0xa40
+    sqv $v14, 0, -16, t1
+    li s7, -32641 // Sign-extended exterior descriptor 807F
     li s5, 0xa4e
     li a3, -1
     // Read length minus one for map blocks and full characters.
     li t8, 7
     li t9, 127
     li s0, 0xa20
+    sqv $v13, 0, 80, s0
+    sqv $v13, 0, 96, s0
     li t0, 0x20000010
     li t1, 0x0002007f
     li t2, 0x3f80000e
@@ -119,8 +123,13 @@ clear_tags:
     lqv $v19, 0, 64, s0
     // Preserve the gather register in the slot just consumed by v19.
     sqv $v20, 0, 64, s0
-    vxor $v14, $v14, $v14, 0
-    // Consume the alignment gap just once, before the first row.
+    // SPV at element 8 stores the high eight bits after a one-bit
+    // left shift. The two tables hold 0,2,...,14 except that IDs
+    // with bit 6 set use slots 8 and 9 for former slots 0 and 1.
+    spv $v18, 8, 112, s0
+    spv $v18, 8, 176, s0
+    li t0, 0x1012
+    sh t0, 0xad0
     .org 0x108
 line:
     li a0, 0xa10
@@ -221,11 +230,11 @@ lane5:
     bltzal t2, fetch
     addu t3, s6, t2
 lane6:
-    sqv $v05, 0, 16, s7
-    lqv $v12, 0, 0, s5
+    sqv $v05, 0, 48, s0
     lrv $v12, 0, 16, s5
     lbv $v20, 6, 0, t3
     addiu gp, gp, 8
+    nop // Preserve the link address used to select the lane-seven offset.
 
     bltzal t4, fetch
     addu t3, s6, t4
@@ -233,10 +242,10 @@ lane7:
     veq $v12, $v05, $v12, 0
     lbv $v20, 7, 0, t3
     vmrg $v13, $v07, $v17, 0
-    ssv $v05, 14, 0, s5
     sqv $v07, 0, 16, s0
-    sqv $v13, 0, 0, s0
+    vor $v12, $v14, $v05, 15
     sdv $v20, 0, 248, gp
+    sqv $v13, 0, 0, s0
     lh t2, 0xa20
     bnez gp, group
     lh t4, 0xa22
@@ -262,30 +271,31 @@ lane7:
 fetch:
     // Undo the delay-slot addition to recover the signed map key.
     subu t1, t3, s6
-    andi t6, t1, 1
-    bnez t6, exterior
+    beq t1, s7, exterior
     srl t6, t1, 5
-    // Each pair of tag bytes covers eight cached map bytes.
+    // For a fixed high byte, the low five line bits can be
+    // recovered from the xor index. Only the high byte needs a tag.
     xor t6, t6, t1
     andi t6, t6, 0x3f8
-    srl t5, t6, 2
-    lhu t0, 0x900(t5)
-    andi t7, t1, 0x7ff8
+    srl t5, t6, 3
+    lb t0, 0xae0(t5)
+    sra t7, t1, 8
     andi t3, t1, 6
     beq t0, t7, map_hit
     addu t3, t3, t6
-    addiu a0, t6, 0x500
+    addiu a0, t6, 0x600
+    andi a1, t1, 0x7ff8
     mtc0 a0, COP0_DMA_SPADDR
-    addu a1, s4, t7
+    addu a1, s4, a1
     mtc0 a1, COP0_DMA_RAMADDR
     mtc0 t8, COP0_DMA_READ
-    sh t7, 0x900(t5)
+    sb t7, 0xae0(t5)
 1:
     mfc0 t0, COP0_DMA_BUSY
     bnez t0, 1b
     nop
 map_hit:
-    lbu t7, 0x501(t3)
+    lbu t7, 0x601(t3)
 character:
     // Links 157c 1598 15b4 15d0 15ec 1608 1624 1640 select offsets
     // A30..A3E. The linked row test checks every branch and its delay slot.
@@ -298,18 +308,22 @@ character:
     move a3, t7
     srl t6, t7, 2
     xor t6, t6, t7
-    andi t6, t6, 7
-    sll t6, t6, 1
-    lhu t0, 0xa00(t6)
+    // The xor preserves bit 6 because IDs are eight bits wide.
+    // A split only removes possible conflicts. All other sets retain
+    // exactly their original replacement order.
+    andi t6, t6, 0x47
+    lbu t6, 0xa90(t6)
+    sll a1, t7, 7
+    addu a1, s4, a1
+    lhu t0, 0xa70(t6)
     sll s6, t6, 6
     addiu s6, s6, 0x100
     beq t0, t7, return_texel
-    sll a1, t7, 7
+    nop
     mtc0 s6, COP0_DMA_SPADDR
-    addu a1, s4, a1
     mtc0 a1, COP0_DMA_RAMADDR
     mtc0 t9, COP0_DMA_READ
-    sh t7, 0xa00(t6)
+    sh t7, 0xa70(t6)
 1:
     mfc0 t0, COP0_DMA_BUSY
     bnez t0, 1b
