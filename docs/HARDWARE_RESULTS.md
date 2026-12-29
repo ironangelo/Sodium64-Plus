@@ -2,7 +2,7 @@
 
 [Back to Sodium64+](../README.md) · [Validation methods](VALIDATION.md) · [Roadmap](ROADMAP.md)
 
-This archive preserves measurements and development history through [#115](https://github.com/ironangelo/Sodium64-Plus/pull/115). The [gameplay table](../README.md#tested-games-and-performance) identifies the build for each result.
+This archive preserves measurements and development history through [#116](https://github.com/ironangelo/Sodium64-Plus/pull/116). The [gameplay table](../README.md#tested-games-and-performance) identifies the build for each result.
 
 ## Tested games and performance
 
@@ -80,6 +80,22 @@ For F-Zero, an earlier test established a five-frame offset by the Grand Prix cl
 The other routes have partial comparisons. Mario's timer and score disagree within the level. Donkey Kong's camera and lives display differ. At frame 4080 Link is standing in one capture and still in bed in the other. In Pilotwings, the altimeters read 299 and 300 feet at frame 3500, then 240 and 245 at 3900. These samples cannot isolate rendering differences.
 
 **Audio method.** The current N64 test exports a circular buffer of 2,048 stereo PCM sample pairs, the write position, active voices and 128 DSP registers. An independent percentage requires matching the SNES sample clock, starting state, channel order and sample phase before comparing digital samples. The available reference captures lack that synchronized stream. No percentage is inferred from agreement between Sodium64+ builds.
+
+### Mode 7 gameplay on [#116](https://github.com/ironangelo/Sodium64-Plus/pull/116)
+
+The RSP caches 16 Mode 7 characters instead of 10. It waits for earlier graphics commands to drain and restores the borrowed memory before returning. The CPU reuses the transfer length and data pointer on continuing indirect HDMA transfers to paired ports. Both changes apply across games.
+
+We ran #115, #116, #116, #115 on the same NTSC N64 using the input sequences and frame ranges above. FPS divides rendered frames by the total measured time across both passes. Negative time changes mean faster rendering. Repeats are averages per pass. The last column counts refreshes in the slowest 60 consecutive presentation intervals across either pass.
+
+| Gameplay route | #115 FPS | #116 FPS | Time change per frame | Repeats | Slowest window |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mario Circuit 1 | 59.51 | 59.56 | -0.015 ms | 3.5 → 3.5 | 62 → 62 |
+| Mute City I | 54.96 | 55.76 | -0.261 ms | 46.5 → 39 | 68 → 67 |
+| Pilotwings early flight | 58.17 | 58.13 | +0.011 ms | 13 → 13 | 64 → 64 |
+
+F-Zero improved in both passes. Kart and Pilotwings kept the same repeat counts and slowest windows. Neither showed a material speed change. In both new Kart runs, the timer stopped after 420 renders with 419 presentations counted. The trace confirmed the last presentation on the next refresh. All four Kart runs presented all 420 frames, with three or four repeated refreshes per run. None of these routes sustained 60 FPS.
+
+Separate N64 captures matched #115 in all 41 full 280 × 240 images across eight routes. The six paired audio checkpoints matched in 8,192 PCM bytes each, buffer position, enabled voices, all 128 DSP registers and input state. The SPC700 ran at full clock with the DSP active and frame skipping disabled. These checks do not measure analog output or controller latency. Repeating the independent Snes9x comparisons gave the same four Kart frames and one F-Zero frame scored above.
 
 ### Mode 7 gameplay on [#115](https://github.com/ironangelo/Sodium64-Plus/pull/115)
 

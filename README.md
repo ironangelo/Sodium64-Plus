@@ -24,13 +24,13 @@ These are **gameplay measurements on an original NTSC Nintendo 64** with an Expa
 | Donkey Kong Country | Jungle Hijinxs | Not measured / Not measured | **60.10** | [#107][107] |
 | The Legend of Zelda: A Link to the Past | Leaving Link's house into the storm | Not measured / Not measured | **60.10** | [#107][107] |
 | Super Metroid | Vertical shaft beyond the blue floor hatch | 100% (4 frames) / Not measured | **60.00** | [#103][103] |
-| Super Mario Kart | Mario Circuit 1, single-player race | 100% (4 frames) / Not measured | **59.44** | [#115][115] |
-| F-Zero | Mute City I race | 96.87% (1 frame) / Not measured | **54.96** | [#115][115] |
-| Pilotwings | Early flight | Not measured / Not measured | **58.13** | [#115][115] |
+| Super Mario Kart | Mario Circuit 1, single-player race | 100% (4 frames) / Not measured | **59.56** | [#116][116] |
+| F-Zero | Mute City I race | 96.87% (1 frame) / Not measured | **55.76** | [#116][116] |
+| Pilotwings | Early flight | Not measured / Not measured | **58.13** | [#116][116] |
 
 [103]: https://github.com/ironangelo/Sodium64-Plus/pull/103
 [107]: https://github.com/ironangelo/Sodium64-Plus/pull/107
-[115]: https://github.com/ironangelo/Sodium64-Plus/pull/115
+[116]: https://github.com/ironangelo/Sodium64-Plus/pull/116
 
 **Visual scores cover only the frames counted in the table.** They measure exact color matches across the full SNES picture. Kart needed a different menu input to start the same single-player race. The F-Zero sample comes before the first turn, where the racing lines diverge. Other unscored routes lack a matching game state or camera position.
 
