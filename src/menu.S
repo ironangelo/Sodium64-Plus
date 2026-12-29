@@ -46,7 +46,11 @@ counter_str: .string "FPS COUNTER"
 .align 4
 on_str: .string "     ON "
 off_str: .string "    OFF "
-.space 0x198 - (. - counter_set) // Preserve placement of the next data owner.
+// Retired settings leave 248 bytes in this loaded page. Place the
+// 65C816 helper there without moving a data owner or growing the image.
+.space 0xa0 - (. - counter_set)
+#include "cpu_pair.inc"
+.space 0x198 - (. - counter_set)
 
 .text
 .set noreorder
