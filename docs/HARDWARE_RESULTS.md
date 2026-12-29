@@ -2,7 +2,7 @@
 
 [Back to Sodium64+](../README.md) · [Validation methods](VALIDATION.md) · [Roadmap](ROADMAP.md)
 
-This archive preserves the measurements and change history published through [#109](https://github.com/ironangelo/Sodium64-Plus/pull/109). Each result belongs to the specific revision, route and test described. The Mode 7 race and short flight timings in the first table are from #109. The other timings come from the earlier builds listed in the [gameplay table](../README.md#tested-games-and-performance).
+This archive preserves the measurements and change history published through [#110](https://github.com/ironangelo/Sodium64-Plus/pull/110). Each result belongs to the specific revision, route and test described. The Mode 7 race and short flight timings in the first table are from #110. The other timings come from the earlier builds listed in the [gameplay table](../README.md#tested-games-and-performance).
 
 ## Tested games and performance
 
@@ -13,18 +13,38 @@ The latest snapshot below is from **original N64 hardware**, not a desktop emula
 | Super Mario World | **60.06 FPS** | **99.95%** title aperture (51 frames, [#69](https://github.com/ironangelo/Sodium64-Plus/pull/69)) | Yoshi's Island gameplay (3280-3735); zero repeated presentation intervals in both gameplay and title aperture |
 | Donkey Kong Country | **60.10 FPS** | **100%** Rare logo/intro (294 frames, [#78](https://github.com/ironangelo/Sodium64-Plus/pull/78)) | Jungle Hijinxs (2180-2576), aggregate timing |
 | Zelda: A Link to the Past | **60.10 FPS** | **99.93%** dark bedroom (29 frames, [#70](https://github.com/ironangelo/Sodium64-Plus/pull/70)) | Storm (4080-4590); dark bedroom 59.22 FPS (1506-1546), elapsed-time weighted, phase-matched A/B/B/A |
-| Super Mario Kart | **54.09 FPS** | **100%** rear-view transition (50 frames, [#96](https://github.com/ironangelo/Sodium64-Plus/pull/96)) | Mario Circuit 1 race (2580-3000) |
-| F-Zero | **50.75 FPS** | **97.48%** night demo (41 frames, [#85](https://github.com/ironangelo/Sodium64-Plus/pull/85)) | Mute City I race (1830-2340) |
-| Pilotwings | **49.19 FPS** | Not quantified against an independent reference | Early flight (3500-3900). The last longer flight measurement (3500-4500) was **47.61 FPS** on #106. |
+| Super Mario Kart | **56.85 FPS** | **100%** rear-view transition (50 frames, [#96](https://github.com/ironangelo/Sodium64-Plus/pull/96)) | Mario Circuit 1 race (2580-3000) |
+| F-Zero | **51.06 FPS** | **97.48%** night demo (41 frames, [#85](https://github.com/ironangelo/Sodium64-Plus/pull/85)) | Mute City I race (1830-2340) |
+| Pilotwings | **52.55 FPS** | Not quantified against an independent reference | Early flight (3500-3900). The last longer flight measurement (3500-4500) was **47.61 FPS** on #106. |
 | Super Metroid | **59.995 rendered FPS** | **100%** repaired shaft (4 frames, [#103](https://github.com/ironangelo/Sodium64-Plus/pull/103)) | Repaired shaft (5930-6230), 300 rendered guest frames in 5.0004 seconds; timing-only #103 |
 
-The latest timing comparison used one shared code and data layout on an NTSC N64. Against [#108](https://github.com/ironangelo/Sodium64-Plus/pull/108), Mario Kart rose from 49.63 to **54.09 FPS**, F-Zero from 49.31 to **50.75 FPS** and early Pilotwings flight from 46.24 to **49.19 FPS**. Each route ran four times in baseline, candidate, candidate, baseline order with identical scripted input, full-rate audio and zero frame skip. Both candidate runs beat both baseline runs in all three games. For the slowest run of 60 consecutive presentation intervals, the refresh count fell from 76 to 70 in Kart, from 75 to 73 in F-Zero and from 81 to 76 in Pilotwings.
+### Mode 7 gameplay on [#110](https://github.com/ironangelo/Sodium64-Plus/pull/110)
+
+The same build shares SPC700 flag handling at block exit, reduces cache conflicts and samples eight pixels at a time on Mode 7 rows that lie entirely outside the map in the vertical direction. It keeps the original sampling coordinates and full audio clock.
+
+We replayed each controller sequence on an NTSC N64 in the order #109, #110, #110, #109. Both new runs finished faster than both controls in each game. Each rate uses total rendered frames divided by total elapsed time. The fresh #109 controls differ slightly from the earlier run. Changes use unrounded values.
+
+| Game | FPS | Gain in FPS | ms saved per frame | Repeated refreshes per run | Most refreshes in 60 intervals |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Super Mario Kart | 54.08 → 56.85 | +2.77 | 0.900 | 46 → 23 | 70 → 67 |
+| F-Zero | 50.75 → 51.06 | +0.31 | 0.120 | 93 → 89 | 73 → 73 |
+| Pilotwings | 49.20 → 52.55 | +3.36 | 1.298 | 88 → 56 | 76 → 70 |
+
+In a separate instrumented F-Zero pair the CPU reached the RSP wait 0.96 ms earlier per frame but spent 0.84 ms longer waiting. The net saving in the uninstrumented race was only 0.12 ms per frame. These runs measure the combined change. They do not assign individual gains to the three optimizations.
+
+### Earlier comparison on #109
+
+The #109 timing comparison used one shared code and data layout on an NTSC N64. Against [#108](https://github.com/ironangelo/Sodium64-Plus/pull/108), Mario Kart rose from 49.63 to **54.09 FPS**, F-Zero from 49.31 to **50.75 FPS** and early Pilotwings flight from 46.24 to **49.19 FPS**. Each route ran four times in baseline, candidate, candidate, baseline order with identical scripted input, full-rate audio and zero frame skip. Both candidate runs beat both baseline runs in all three games. For the slowest run of 60 consecutive presentation intervals, the refresh count fell from 76 to 70 in Kart, from 75 to 73 in F-Zero and from 81 to 76 in Pilotwings.
 
 Rates use rendered frames divided by total elapsed time. The three games still fall short of native cadence. The other rows retain their earlier timings. Short windows and interrupt phase can affect the average even at native cadence.
 
 **Visual accuracy** is the percentage of matching RGB555 pixels in phase-aligned N64 snapshots versus a SNES reference emulator (Snes9x or bsnes), using the selected historical scene and revision linked in each row. It is not a whole-game accuracy score or a comparison against physical SNES output. These historical reference checks and subsequent paired regression checks measure different things. Pilotwings has not yet been quantified in this way.
 
 ### Visual fidelity and regressions
+
+On #110, all **41 full-frame captures** matched the archived #109 N64 images at the same 41 positions, including the Kart retry and rear view. The Super Metroid frame at 5930 also matched all 57,344 active RGB555 pixels of the SNES reference at 5932, using the same alignment as #103. Six paired audio checkpoints across the three timed games matched the 8,192-byte PCM ring, write position, active voice mask and 128 DSP registers. Scripted input and sampled state matched. Timing, image and audio used separate boots.
+
+F-Zero followed the same trajectory as #109 on the N64. The existing difference from the SNES reference remains. Two Ares buffers showed pixel changes between builds that did not reproduce on hardware. On the N64 the affected pixels agreed with the SNES reference. These checks cover sampled frames and digital audio. Analog output and end-to-end controller latency were not measured.
 
 The shared cache layout matched all **46 full-frame captures at 41 positions** against archived physical #108 output, including the Kart retry and rear view, F-Zero, Pilotwings, DKC, SMW, Zelda and Super Metroid. Six fresh paired audio checkpoints across the three timed routes matched the complete PCM buffer, write position, voice mask and DSP registers. Scripted input and frame counters matched at the checkpoints. Captures and timing used separate boots. F-Zero still follows a different trajectory from the SNES reference.
 

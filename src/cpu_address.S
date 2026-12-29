@@ -114,15 +114,19 @@ cpu_abx: // nnnn,X
     addi s7, s7, 3
 
 .align 5
-cpu_aby: // nnnn,Y
-    // Get the 16-bit immediate value plus register Y added to the data bank as an address
-    MEM_READ16 1(s7)
-    lhu t0, register_y
-    add t0, t0, v0
-    lw s0, data_bank
-    add s0, s0, t0
+cpu_idl: // [nn]
+    // Get the 8-bit immediate value added to the direct offset as an address
+    MEM_READ8 1(s7)
+    add s0, s8, v0
+    andi s0, s0, 0xFFFF
+
+    // Read a 24-bit value from memory as an address
+    MEM_READ8 2(s0)
+    sll s1, v0, 16
+    MEM_READ16
+    or s0, s1, v0
     jr gp
-    addi s7, s7, 3
+    addi s7, s7, 2
 
 .align 5
 cpu_lng: // nnnnnn
@@ -177,18 +181,19 @@ cpu_idx: // (nn,X)
     addi s7, s7, 2
 
 .align 5
-cpu_idy: // (nn),Y
+cpu_ily: // [nn],Y
     // Get the 8-bit immediate value added to the direct offset as an address
     MEM_READ8 1(s7)
     add s0, s8, v0
     andi s0, s0, 0xFFFF
 
-    // Get a 16-bit value from memory plus register Y added to the data bank as an address
+    // Read a 24-bit value from memory plus register Y as an address
+    MEM_READ8 2(s0)
+    sll s1, v0, 16
     MEM_READ16
-    lw s0, data_bank
     lhu t0, register_y
-    add s0, s0, v0
-    add s0, s0, t0
+    add t0, t0, v0
+    add s0, s1, t0
     jr gp
     addi s7, s7, 2
 
@@ -209,33 +214,28 @@ cpu_isy: // (nn,S),Y
     addi s7, s7, 2
 
 .align 5
-cpu_idl: // [nn]
-    // Get the 8-bit immediate value added to the direct offset as an address
-    MEM_READ8 1(s7)
-    add s0, s8, v0
-    andi s0, s0, 0xFFFF
-
-    // Read a 24-bit value from memory as an address
-    MEM_READ8 2(s0)
-    sll s1, v0, 16
-    MEM_READ16
-    or s0, s1, v0
-    jr gp
-    addi s7, s7, 2
-
-.align 5
-cpu_ily: // [nn],Y
-    // Get the 8-bit immediate value added to the direct offset as an address
-    MEM_READ8 1(s7)
-    add s0, s8, v0
-    andi s0, s0, 0xFFFF
-
-    // Read a 24-bit value from memory plus register Y as an address
-    MEM_READ8 2(s0)
-    sll s1, v0, 16
-    MEM_READ16
+cpu_aby: // nnnn,Y
+    // Get the 16-bit immediate value plus register Y added to the data bank as an address
+    MEM_READ16 1(s7)
     lhu t0, register_y
     add t0, t0, v0
-    add s0, s1, t0
+    lw s0, data_bank
+    add s0, s0, t0
+    jr gp
+    addi s7, s7, 3
+
+.align 5
+cpu_idy: // (nn),Y
+    // Get the 8-bit immediate value added to the direct offset as an address
+    MEM_READ8 1(s7)
+    add s0, s8, v0
+    andi s0, s0, 0xFFFF
+
+    // Get a 16-bit value from memory plus register Y added to the data bank as an address
+    MEM_READ16
+    lw s0, data_bank
+    lhu t0, register_y
+    add s0, s0, v0
+    add s0, s0, t0
     jr gp
     addi s7, s7, 2
