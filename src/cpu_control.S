@@ -79,14 +79,31 @@ cpu_bra: // BRA disp8
     andi t0, t0, 0xFFFF
     j cpu_execute
     xor s7, s7, t0
-    // Keep the following handlers at their existing cache-line addresses.
-    .space 4
+
+    // One shared SPC700 return in the existing gap. The queued result
+    // is an unsigned byte. Write PSW after X/Y/A/SP, then PC as usual.
+.align 5
+.globl jit_exit_nz
+jit_exit_nz:
+    andi s1, s1, 0x7D
+    andi t6, a2, 0x80
+    bnez a2, 1f
+    or s1, s1, t6
+    ori s1, s1, 2
+1:
+    sb s1, 6(v1)
+    j cpu_execute
+    sh s0, 0(v1)
 
 .align 5
-cpu_brl: // BRL disp16
-    // Add the signed 16-bit immediate value to the PC
-    MEM_READ16 1(s7)
-    addi s7, s7, 3
+cpu_bmi: // BMI disp8
+    // Check the condition
+    andi t0, s4, 0x80 // N
+    MEM_READ8 1(s7), lb
+    beqz t0, cpu_execute
+    addi s7, s7, 2
+
+    // Add the signed 8-bit immediate value to the PC
     add t0, s7, v0
     xor t0, t0, s7
     andi t0, t0, 0xFFFF
@@ -124,33 +141,55 @@ cpu_jmpi: // JMP (nnnn)
     add s7, s7, v0
 
 .align 5
-cpu_jmpx: // JMP (nnnn,X)
-    // Get the 16-bit immediate value plus register X added to the program bank as an address
-    MEM_READ16 1(s7)
-    lhu t0, register_x
-    add t0, t0, v0
-    lui s1, 0xFFFF
-    and t1, s7, s1
-    add s0, t0, t1
+cpu_jsle: // JSL nnnnnn (emulation mode)
+    // Update the stack pointer
+    lhu s0, stack_ptr
+    addi s0, s0, -2
+    sh s0, stack_ptr
 
-    // Set the PC to the memory value at the address
-    MEM_READ16
-    and s7, s7, s1
+    // Push the PC+3 to the stack
+    addi a1, s7, 3
+    MEM_WRITE16 1(s0)
+
+    // Set the PC and bank to the 24-bit immediate value
+    MEM_READ16 1(s7)
+    move s0, v0
+    MEM_READ8 3(s7)
+    sll t0, v0, 16
     j cpu_execute
-    add s7, s7, v0
+    or s7, s0, t0
 
 .subsection 0
 .align 5
-cpu_jmli: // JML [nnnn]
-    // Set the PC and bank to the value at the 16-bit immediate address
-    MEM_READ16 1(s7)
-    move s0, v0
-    MEM_READ16
-    move s7, v0
-    MEM_READ8 2(s0)
-    sll t0, v0, 16
+cpu_beq: // BEQ disp8
+    // Check the condition
+    andi t0, s4, 0x2 // Z
+    MEM_READ8 1(s7), lb
+    beqz t0, cpu_execute
+    addi s7, s7, 2
+
+    // Add the signed 8-bit immediate value to the PC
+    add t0, s7, v0
+    andi t0, t0, 0xFFFF
+    andi t1, s7, 0xFFFF
+    sub s7, s7, t1
+    add s7, s7, t0
+
+    // Check for a basic type of idle loop
+    addi t0, v0, 4 // Offset
+    bnez t0, cpu_execute
+    li t0, 0x58 // CLI
+    lbu v0, 4(s7)
+    bne v0, t0, try_dp_poll
+    li t0, 0xA5 // LDA
+    lbu v0, 0(s7)
+    bne v0, t0, cpu_execute
+    nop
+
+    // Halt the CPU until the next interrupt
+    ori s4, s4, 0x200 // Halted
     j cpu_execute
-    or s7, s7, t0
+    li s5, 0
 
 .align 5
 cpu_jsr: // JSR nnnn
@@ -171,23 +210,20 @@ cpu_jsr: // JSR nnnn
     add s7, s7, v0
 
 .align 5
-cpu_jsle: // JSL nnnnnn (emulation mode)
-    // Update the stack pointer
-    lhu s0, stack_ptr
-    addi s0, s0, -2
-    sh s0, stack_ptr
-
-    // Push the PC+3 to the stack
-    addi a1, s7, 3
-    MEM_WRITE16 1(s0)
-
-    // Set the PC and bank to the 24-bit immediate value
+cpu_jmpx: // JMP (nnnn,X)
+    // Get the 16-bit immediate value plus register X added to the program bank as an address
     MEM_READ16 1(s7)
-    move s0, v0
-    MEM_READ8 3(s7)
-    sll t0, v0, 16
+    lhu t0, register_x
+    add t0, t0, v0
+    lui s1, 0xFFFF
+    and t1, s7, s1
+    add s0, t0, t1
+
+    // Set the PC to the memory value at the address
+    MEM_READ16
+    and s7, s7, s1
     j cpu_execute
-    or s7, s0, t0
+    add s7, s7, v0
 
 .align 5
 cpu_jsl: // JSL nnnnnn
@@ -339,14 +375,10 @@ cpu_bpl: // BPL disp8
 
 .subsection 2
 .align 5
-cpu_bmi: // BMI disp8
-    // Check the condition
-    andi t0, s4, 0x80 // N
-    MEM_READ8 1(s7), lb
-    beqz t0, cpu_execute
-    addi s7, s7, 2
-
-    // Add the signed 8-bit immediate value to the PC
+cpu_brl: // BRL disp16
+    // Add the signed 16-bit immediate value to the PC
+    MEM_READ16 1(s7)
+    addi s7, s7, 3
     add t0, s7, v0
     xor t0, t0, s7
     andi t0, t0, 0xFFFF
@@ -429,35 +461,16 @@ cpu_bne: // BNE disp8
     xor s7, s7, t0
 
 .align 5
-cpu_beq: // BEQ disp8
-    // Check the condition
-    andi t0, s4, 0x2 // Z
-    MEM_READ8 1(s7), lb
-    beqz t0, cpu_execute
-    addi s7, s7, 2
-
-    // Add the signed 8-bit immediate value to the PC
-    add t0, s7, v0
-    andi t0, t0, 0xFFFF
-    andi t1, s7, 0xFFFF
-    sub s7, s7, t1
-    add s7, s7, t0
-
-    // Check for a basic type of idle loop
-    addi t0, v0, 4 // Offset
-    bnez t0, cpu_execute
-    li t0, 0x58 // CLI
-    lbu v0, 4(s7)
-    bne v0, t0, try_dp_poll
-    li t0, 0xA5 // LDA
-    lbu v0, 0(s7)
-    bne v0, t0, cpu_execute
-    nop
-
-    // Halt the CPU until the next interrupt
-    ori s4, s4, 0x200 // Halted
+cpu_jmli: // JML [nnnn]
+    // Set the PC and bank to the value at the 16-bit immediate address
+    MEM_READ16 1(s7)
+    move s0, v0
+    MEM_READ16
+    move s7, v0
+    MEM_READ8 2(s0)
+    sll t0, v0, 16
     j cpu_execute
-    li s5, 0
+    or s7, s7, t0
 
 // Keep the uncommon extension after the existing hot text in the link map.
 .pushsection .gnu.linkonce.t.cpu_dp_poll, "ax", @progbits

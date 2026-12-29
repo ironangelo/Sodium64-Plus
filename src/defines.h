@@ -57,6 +57,7 @@
 #define FLAG_LF (1 << 9)
 #define FLAG_PC (1 << 10)
 #define FLAG_NZ (1 << 11)
+#define FLAG_EXIT_Z (1 << 12) // One extra word in the deferred Z test
 
 // Register values for emitting JIT code
 #define ZERO 0
@@ -111,6 +112,7 @@
 #define SH(rt, rb, ofs) (0xA4000000 | ((rt) << 16) | ((rb) << 21) | ((ofs) & 0xFFFF))
 #define SLL(rd, rt, sa) (0x00000000 | ((rd) << 11) | ((rt) << 16) | ((sa) << 6))
 #define SLT(rd, rs, rt) (0x0000002A | ((rd) << 11) | ((rs) << 21) | ((rt) << 16))
+#define SLTIU(rt, rs, imm) (0x2C000000 | ((rt) << 16) | ((rs) << 21) | ((imm) & 0xFFFF))
 #define SLTU(rd, rs, rt) (0x0000002B | ((rd) << 11) | ((rs) << 21) | ((rt) << 16))
 #define SRL(rd, rt, sa) (0x00000002 | ((rd) << 11) | ((rt) << 16) | ((sa) << 6))
 #define SUB(rd, rs, rt) (0x00000022 | ((rd) << 11) | ((rs) << 21) | ((rt) << 16))
