@@ -2,9 +2,9 @@
 
 **Super Nintendo emulation on real Nintendo 64 hardware. Built for accuracy, optimized for speed.**
 
-**[Download the latest build](https://github.com/ironangelo/sodium64/releases/latest/download/sodium64.zip)** · [Flashcart setup](#getting-started) · [Tested games](#tested-games-and-performance) · [Report a game test](https://github.com/ironangelo/sodium64/issues/new?template=game_report.yml) · [Roadmap](docs/ROADMAP.md)
+**[Download the latest build](https://github.com/ironangelo/Sodium64-Plus/releases/latest/download/sodium64.zip)** · [Flashcart setup](#getting-started) · [Tested games](#tested-games-and-performance) · [Report a game test](https://github.com/ironangelo/Sodium64-Plus/issues/new?template=game_report.yml) · [Roadmap](docs/ROADMAP.md)
 
-[![Build and Validate](https://github.com/ironangelo/sodium64/actions/workflows/autobuild.yml/badge.svg?branch=master)](https://github.com/ironangelo/sodium64/actions/workflows/autobuild.yml)
+[![Build and Validate](https://github.com/ironangelo/Sodium64-Plus/actions/workflows/autobuild.yml/badge.svg?branch=master)](https://github.com/ironangelo/Sodium64-Plus/actions/workflows/autobuild.yml)
 
 ## A more faithful SNES experience
 
@@ -28,9 +28,9 @@ These are **gameplay measurements on an original NTSC Nintendo 64** with an Expa
 | F-Zero | Mute City I race | 1830–2340 | **50.75** | [#109][109] |
 | Pilotwings | Early flight | 3500–3900 | **49.19** | [#109][109] |
 
-[103]: https://github.com/ironangelo/sodium64/pull/103
-[107]: https://github.com/ironangelo/sodium64/pull/107
-[109]: https://github.com/ironangelo/sodium64/pull/109
+[103]: https://github.com/ironangelo/Sodium64-Plus/pull/103
+[107]: https://github.com/ironangelo/Sodium64-Plus/pull/107
+[109]: https://github.com/ironangelo/Sodium64-Plus/pull/109
 
 These averages cover specific scenes. They can hide brief slowdowns or repeated frames. *Super Metroid* rounds from 59.995 FPS, with 299 new images presented over 300 refreshes. *Pilotwings* averaged 47.61 FPS over a longer flight on #106.
 
@@ -42,7 +42,7 @@ You'll need a Nintendo 64, a compatible flashcart or another way to launch N64 R
 
 ### Convert a game for your flashcart
 
-1. Install [Python 3](https://www.python.org/downloads/). Download and extract [`sodium64.zip`](https://github.com/ironangelo/sodium64/releases/latest/download/sodium64.zip) into an empty folder. It contains `sodium64.z64` and `rom-converter.py`.
+1. Install [Python 3](https://www.python.org/downloads/). Download and extract [`sodium64.zip`](https://github.com/ironangelo/Sodium64-Plus/releases/latest/download/sodium64.zip) into an empty folder. It contains `sodium64.z64` and `rom-converter.py`.
 2. Back up your games and saves. Put copies of the SNES images in that folder and open a terminal there.
 3. Run `py -3 rom-converter.py` on Windows or `python3 rom-converter.py` on Linux or macOS.
 4. Copy the resulting `.z64` files from `out/` to your flashcart and launch them like other N64 games.
@@ -77,7 +77,7 @@ Use the D-pad in the menu to toggle the optional FPS counter. The counter alone 
 
 ### Help test Sodium64
 
-[Browse reports](https://github.com/ironangelo/sodium64/issues) or [share a game test](https://github.com/ironangelo/sodium64/issues/new?template=game_report.yml). Tell us what worked or what went wrong with graphics, sound, input or speed. Include the scene, game revision, hardware, settings and emulator version or download date if known. No FPS measurement is required. Reports are public. Please keep ROMs, cartridge data and private saves out of reports.
+[Browse reports](https://github.com/ironangelo/Sodium64-Plus/issues) or [share a game test](https://github.com/ironangelo/Sodium64-Plus/issues/new?template=game_report.yml). Tell us what worked or what went wrong with graphics, sound, input or speed. Include the scene, game revision, hardware, settings and emulator version or download date if known. No FPS measurement is required. Reports are public. Please keep ROMs, cartridge data and private saves out of reports.
 
 ## Building from source
 
@@ -87,7 +87,7 @@ Sodium64+ is written in MIPS and RSP assembly and uses the N64's Reality Signal 
 
 The goal is native SNES speed, faithful graphics, synchronized sound and responsive controls across a wider range of games and cartridge hardware. Focused pull requests are welcome. Include a reproducible test or measurements for performance and accuracy claims.
 
-[Road to 1.0](docs/ROAD_TO_1_0.md) · [Roadmap](docs/ROADMAP.md) · [Validation](docs/VALIDATION.md) · [Continuity](https://github.com/ironangelo/sodium64/blob/continuity/docs/CONTINUITY.md)
+[Road to 1.0](docs/ROAD_TO_1_0.md) · [Roadmap](docs/ROADMAP.md) · [Validation](docs/VALIDATION.md) · [Continuity](https://github.com/ironangelo/Sodium64-Plus/blob/continuity/docs/CONTINUITY.md)
 
 ## Credits and license
 

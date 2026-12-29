@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This document defines the destination of the `ironangelo/sodium64` fork. It is intentionally more stable than `docs/ROADMAP.md`.
+This document defines the destination of the `ironangelo/Sodium64-Plus` fork. It is intentionally more stable than `docs/ROADMAP.md`.
 
 - `ROAD_TO_1_0.md` defines **what success means**.
 - `ROADMAP.md` defines **the current technical route** to get there and may change as measurements teach us more.
@@ -206,7 +206,7 @@ The Nova2 hardware video was effectively silent, but this is not currently evide
 
 ### Current Gate-C performance evidence (December 2026)
 
-The original Gate-B corpus remains achieved, but later physical commercial-title testing found meaningful native-frame shortfalls. As of [#99](https://github.com/ironangelo/sodium64/pull/99), matched frameskip-zero, full-audio race/flight windows measure 46.69 FPS in F-Zero, 46.67 in Super Mario Kart and 43.18 in Pilotwings. Tested SMW, DKC1 and Zelda light/weather scenes retain their established cadence and image/audio behavior. The active optimization work targets these quantified gaps, not a new blanket base-library claim. Support for DSP-1 remains partial; Super FX / Super FX 2 and SA-1 remain goals.
+The original Gate-B corpus remains achieved, but later physical commercial-title testing found meaningful native-frame shortfalls. As of [#99](https://github.com/ironangelo/Sodium64-Plus/pull/99), matched frameskip-zero, full-audio race/flight windows measure 46.69 FPS in F-Zero, 46.67 in Super Mario Kart and 43.18 in Pilotwings. Tested SMW, DKC1 and Zelda light/weather scenes retain their established cadence and image/audio behavior. The active optimization work targets these quantified gaps, not a new blanket base-library claim. Support for DSP-1 remains partial; Super FX / Super FX 2 and SA-1 remain goals.
 
 ## Decision rule
 
