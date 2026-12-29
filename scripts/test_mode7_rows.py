@@ -375,17 +375,24 @@ def projection_cache(words):
     at(0x034, 0x4a0e73ac, 0x24090ae0, 0x240a0b60, 0x4a0e736b,
        0x25290010, 0x152afffe, 0xe92e207f, 0x2417807f)
     at(0x064, 0x24100a20, 0xea0d2005, 0xea0d2006)
-    at(0x300, 0x01764823, 0x1137002d, 0x00097142, 0x01c97026,
-       0x31ce03f8, 0x000e68c2, 0x81a80ae0, 0x00097a03, 0x312b0006)
-    at(0x32c, 0x25c40600, 0x31257ff8)
-    at(0x344, 0xa1af0ae0)
+    at(0x300, 0x01764823, 0x1137002e, 0x00097142, 0x31ce03f8,
+       0x01c95821, 0x316b03ff, 0x000b68c2, 0x81a80ae0,
+       0x00097203, 0x33e60fe0, 0x110e000c, 0x916f0601)
+    at(0x330, 0x25640600, 0x31257ff8, 0x40840000, 0x02852821,
+       0x40850800, 0x40981000, 0xa1ae0ae0, 0x40083000,
+       0x1500fffe, 0, 0x916f0601)
     # A map line has eight bytes. The slot and signed tag together
     # must name a unique line even for the first and last pages.
     seen = {}
     for key in range(0, 0x8000, 2):
         descriptor = signed(key | 0x8000, 16)
         assert descriptor != signed(0x807f, 16)
-        slot = ((descriptor ^ (descriptor >> 5)) & 0x3f8) >> 3
+        offset = (descriptor + ((descriptor >> 5) & 0x3f8)) & 0x3ff
+        slot = ((key >> 3) + (key >> 8)) & 127
+        # The SP DMA address selects an aligned eight-byte line. Retain
+        # the low bits of the scalar address for the interleaved map byte.
+        assert (0x600 + offset) & 0x1ff8 == 0x600 + 8 * slot
+        assert offset & 7 == key & 6
         tag = descriptor >> 8
         assert -128 <= tag < 0 and 0xae0 + slot < 0xb60
         assert seen.setdefault((slot, tag), key & ~7) == key & ~7
@@ -393,21 +400,28 @@ def projection_cache(words):
     assert len(seen) == 4096
 
     # SPV starts at element eight and shifts the lane constants by seven.
-    at(0x0f4, 0xea12340e, 0xea123416, 0x24081012, 0xa4080ad0)
-    at(0x36c, 0x000f7082, 0x01cf7026, 0x31ce0047, 0x91ce0a90)
-    at(0x384, 0x95c80a70, 0x000eb180, 0x26d60100)
-    at(0x3a4, 0xa5cf0a70)
+    at(0x0f4, 0xea12340e, 0xea123412, 0x3c080010, 0x35080412, 0xac080ab0)
+    at(0x364, 0x15e70003, 0x000f7042, 0x03e00008, 0x02c65821,
+       0x01cf7021, 0x31ce0027, 0x91ce0a90)
+    at(0x380, 0x000f29c0, 0x02852821, 0x95c80a70, 0x000eb180,
+       0x26d60100, 0x110f0008, 0x01e03825, 0x40960000,
+       0x40850800, 0x40991000, 0xa5cf0a70, 0x40083000,
+       0x1500fffe, 0, 0x03e00008, 0x02c65821)
     table = {base + i: (i << 8) >> 7
-             for base in (0xa90, 0xad0) for i in range(8)}
-    table.update({0xad0: 16, 0xad1: 18})
+             for base in (0xa90, 0xab0) for i in range(8)}
+    table.update({0xab1: 16, 0xab3: 18})
     slots = {}
     for tile in range(256):
-        key = tile ^ (tile >> 2)
-        entry = table[0xa90 + (key & 0x47)]
+        key = tile + (tile >> 1)
+        entry = table[0xa90 + (key & 0x27)]
         assert entry % 2 == 0 and 0xa70 + entry + 1 < 0xa84
         assert 0x100 + (entry << 6) + 127 < 0x600
-        # Splitting a set must never introduce a collision between
-        # characters that previously occupied separate slots.
+        # Only slots one and three split across the two tables. Every
+        # access still compares the complete character ID with its tag.
+        expected = key & 7
+        if key & 32 and expected in (1, 3):
+            expected = 8 if expected == 1 else 9
+        assert entry == 2 * expected
         assert slots.setdefault(entry, key & 7) == key & 7
     assert len(slots) == 10
 
@@ -424,8 +438,13 @@ def gather_links(code, slot):
     # On a map change, mask out the 32-byte IMEM segment, scale it down
     # and read the current pixel offset from the A30 halfword array.
     decode = (0x33e60fe0, 0x00063102, 0x94c609da)
-    decoders = [i for i in range(len(words)) if words[i:i + 3] == decode]
-    assert len(decoders) == 1 and words[decoders[0] - 1] == 0x916f0601
+    # Hits and misses use the delay-slot load and the reload at 0x358,
+    # respectively. The exterior branch substitutes character zero.
+    assert words[0x324 // 4] == decode[0]
+    assert words[0x3c0 // 4:0x3cc // 4] == (decode[0], 0x1000ffe5, 0x00007825)
+    assert words[0x35c // 4:0x364 // 4] == decode[1:]
+    for offset, target in ((0x304, 0x3c0), (0x328, 0x35c), (0x3c4, 0x35c)):
+        assert offset + 4 + 4 * signed(words[offset // 4], 16) == target
     calls = [i for i, op in enumerate(words) if op >> 26 == 1 and op >> 16 & 31 == 16]
     assert len(calls) == 8
     targets = set()

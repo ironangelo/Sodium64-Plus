@@ -82,17 +82,19 @@ dir_cycles_done:
 
     // Update the JIT register state
     jal load_flags
-    nop
+    sltiu t1, v0, 0xF0 // load_flags preserves t1
 
-    // Emit code to load a value from a zero page address
-    EMIT_OP SLL(A0, S1, 3)
+    // Only reads below F0 are RAM on both possible direct pages.
+    and t1, t1, t8
+    bnez t1, emit_direct_read
+    lui t0, SLL(A0, S1, 3) >> 16
+    jal emit_op
+    ori t0, t0, SLL(A0, S1, 3) & 0xFFFF
     EMIT_OP ANDI(A0, A0, 0x100)
-    // Both possible pages are ordinary RAM if the operand is below F0.
     beqz t8, dir_skip
-    sltiu t1, v0, 0xF0
-    la t0, apu_read8
-    jal emit_fixed_read
-    nop
+    lui t0, %hi(apu_read8)
+    jal emit_jal_guest_bus
+    addiu t0, t0, %lo(apu_read8)
 dir_skip:
     li t0, ORI(A0, A0, 0)
     or t0, t0, v0

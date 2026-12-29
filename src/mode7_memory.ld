@@ -33,3 +33,8 @@ ASSERT(ABSOLUTE(pal_epoch_owner) == ABSOLUTE(pal_epoch_flags) + 8 && ABSOLUTE(pa
 ASSERT(((ABSOLUTE(section_ptr) + 0x8000) & 0xFFFF0000) == ((ABSOLUTE(suffix_submit_end) + 0x8000) & 0xFFFF0000), "suffix extent HI16 split")
 ASSERT(((ABSOLUTE(frame_done) + 0x8000) & 0xFFFF0000) == ((ABSOLUTE(suffix_submit_end) + 0x8000) & 0xFFFF0000), "suffix extent prepare HI16 split")
 ASSERT(ABSOLUTE(suffix_submit_end) == ABSOLUTE(hcomp_cgram_event_count) + 4 && ABSOLUTE(suffix_submit_end) + 4 <= ABSOLUTE(suffix_retired_policy_boundary), "suffix extent must fit existing padding")
+
+/* The exception decoder and DSP-1 port handlers reuse a signed HI16
+   only across these contiguous fields. Reject a bank split at link time. */
+ASSERT(((ABSOLUTE(io_disable) + 0x8000) & 0xFFFF0000) == ((ABSOLUTE(dsp1_write_table_link) + 0x8000) & 0xFFFF0000), "DSP-1 port pointers split HI16 bank")
+ASSERT(((ABSOLUTE(dsp1_count_link) + 0x8000) & 0xFFFF0000) == ((ABSOLUTE(dsp1_output_link) + 0x8000) & 0xFFFF0000), "DSP-1 command fields split HI16 bank")

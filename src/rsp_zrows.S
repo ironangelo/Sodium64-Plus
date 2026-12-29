@@ -124,12 +124,12 @@ clear_tags:
     // Preserve the gather register in the slot just consumed by v19.
     sqv $v20, 0, 64, s0
     // SPV at element 8 stores the high eight bits after a one-bit
-    // left shift. The two tables hold 0,2,...,14 except that IDs
-    // with bit 6 set use slots 8 and 9 for former slots 0 and 1.
+    // left shift. Each byte is twice the slot. Split slots 1 and 3
+    // by bit 5 of the character hash to use all ten slots.
     spv $v18, 8, 112, s0
-    spv $v18, 8, 176, s0
-    li t0, 0x1012
-    sh t0, 0xad0
+    spv $v18, 8, 144, s0
+    li t0, 0x00100412
+    sw t0, 0xab0
     .org 0x108
 line:
     li a0, 0xa10
@@ -273,23 +273,26 @@ fetch:
     subu t1, t3, s6
     beq t1, s7, exterior
     srl t6, t1, 5
-    // For a fixed high byte, the low five line bits can be
-    // recovered from the xor index. Only the high byte needs a tag.
-    xor t6, t6, t1
+    // Add the row to the 8-byte line number modulo 128. At fixed
+    // signed row tag this permutes the lines and keeps all byte offsets.
     andi t6, t6, 0x3f8
-    srl t5, t6, 3
+    addu t3, t6, t1
+    andi t3, t3, 0x3ff
+    srl t5, t3, 3
     lb t0, 0xae0(t5)
-    sra t7, t1, 8
-    andi t3, t1, 6
-    beq t0, t7, map_hit
-    addu t3, t3, t6
-    addiu a0, t6, 0x600
+    sra t6, t1, 8
+    andi a2, ra, 0xfe0
+    beq t0, t6, character
+    // No map DMA is live. A miss discards this byte and reloads it
+    // only after the transfer completes. SP addresses ignore bits 0..2.
+    lbu t7, 0x601(t3)
+    addiu a0, t3, 0x600
     andi a1, t1, 0x7ff8
     mtc0 a0, COP0_DMA_SPADDR
     addu a1, s4, a1
     mtc0 a1, COP0_DMA_RAMADDR
     mtc0 t8, COP0_DMA_READ
-    sb t7, 0xae0(t5)
+    sb t6, 0xae0(t5)
 1:
     mfc0 t0, COP0_DMA_BUSY
     bnez t0, 1b
@@ -299,19 +302,16 @@ map_hit:
 character:
     // Links 157c 1598 15b4 15d0 15ec 1608 1624 1640 select offsets
     // A30..A3E. The linked row test checks every branch and its delay slot.
-    andi a2, ra, 0xfe0
     srl a2, a2, 4
     lhu a2, (0xa30 - 0x56)(a2)
-    // Neighboring map entries often reference the same character. Only
-    // this path can replace a character, so s6 still addresses the last one.
-    beq t7, a3, return_texel
-    move a3, t7
-    srl t6, t7, 2
-    xor t6, t6, t7
-    // The xor preserves bit 6 because IDs are eight bits wide.
-    // A split only removes possible conflicts. All other sets retain
-    // exactly their original replacement order.
-    andi t6, t6, 0x47
+    // Return directly when the previous character is still selected.
+    bne t7, a3, select_character
+    srl t6, t7, 1
+    jr ra
+    addu t3, s6, a2
+select_character:
+    addu t6, t6, t7
+    andi t6, t6, 0x27
     lbu t6, 0xa90(t6)
     sll a1, t7, 7
     addu a1, s4, a1
@@ -319,7 +319,7 @@ character:
     sll s6, t6, 6
     addiu s6, s6, 0x100
     beq t0, t7, return_texel
-    nop
+    move a3, t7
     mtc0 s6, COP0_DMA_SPADDR
     mtc0 a1, COP0_DMA_RAMADDR
     mtc0 t9, COP0_DMA_READ
@@ -332,6 +332,7 @@ return_texel:
     jr ra
     addu t3, s6, a2
 exterior:
+    andi a2, ra, 0xfe0
     b character
     move t7, zero
 
