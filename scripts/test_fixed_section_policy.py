@@ -2,6 +2,7 @@
 """Linked fixed section policy: actual MIPS, no ROM/device or timing claim."""
 import argparse
 from linked_cpu_regression import CPU,load_elf
+from test_cpu_relative_branches import check_negative_poll
 MASK=0x1fffffff
 LEGACY=('layer_set','precision_set','skipped_set','audio_set','underclk_set')
 def get(elf):m,s=load_elf(elf);return CPU(m),s
@@ -30,7 +31,17 @@ def reset(c,s,marker,cool):
 def table(c,s):
  assert not any(k in s for k in ('menu_items','menu_sets','menu_opts','toggle_opts','menu_loop','layer_str','skipped_str','audio_str','underclk_str'))
  assert c.blob(s['counter_str'],12)==b'FPS COUNTER\0'
- assert c.blob(s['counter_set']+0x100,0x98)==bytes(0x98)
+ # The former settings area now holds one CPU helper between two zero guards.
+ base=s['counter_set']
+ first=s['off_str']+len(b'    OFF \0')
+ start=s['cpu_try_negative_poll']
+ end=s['negative_poll_exit']+8  # Jump and delay slot.
+ assert first==base+0x92 and start==base+0xa0 and end==base+0x168
+ assert c.blob(first,start-first)==bytes(start-first)
+ assert c.blob(end,base+0x198-end)==bytes(base+0x198-end)
+ assert c.read(end-8)==0x08000000|((s['cpu_execute']>>2)&0x03ffffff)
+ assert c.read(end-4)==0
+ check_negative_poll(c.memory,s)
  assert not any(k in s for k in ('precision_str','precision_opts','lower_str','low_str','medium_str','high_str','higher_str','max_str','section_vals'))
 def menu(m,s):
  for row in range(5):
@@ -43,6 +54,8 @@ def menu(m,s):
   c.write(s['apu_clock'],clock,1)
   for k in ('jit_lookup','jit_lookup_live_groups'):c.write(s[k],0x12345678)
   if 'remote_frame_bridge'in s:c.hooks[s['remote_frame_bridge']]=lambda x:None
+  start=s['counter_set']+0x92
+  saved=c.blob(start,0x198-0x92)
   def update(buttons):
    seq=iter(buttons);pc=s['get_pressed']
    def sample(x):
@@ -50,6 +63,7 @@ def menu(m,s):
     x.memory[joy+4]=v;x.before_instruction[pc]=sample
    c.pattern();c.regs[4]=c.read(s['framebuffer']);c.before_instruction[pc]=sample
    c.execute(s['update_menu'],stop=s['menu_return'])
+   assert c.blob(start,len(saved))==saved
    del c.before_instruction[pc];assert next(seq,None)is None
   update([0]);assert c.read(s['counter_set'],1)==0
   # Every attempted up/down stays on the single FPS row; toggle and bound test.
