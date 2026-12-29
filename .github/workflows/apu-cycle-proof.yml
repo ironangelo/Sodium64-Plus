@@ -7,9 +7,22 @@ on:
       - phase2/m1-integration
     paths:
       - 'src/apu*.S'
+      - 'src/cpu_control.S'
       - 'src/defines.h'
       - 'Makefile'
       - 'scripts/apu_cycle_proof.py'
+      - 'scripts/test_apu_cycle_proof.py'
+      - 'scripts/gdb_rsp_dump.py'
+      - '.github/workflows/apu-cycle-proof.yml'
+  pull_request:
+    branches: [master]
+    paths:
+      - 'src/apu*.S'
+      - 'src/cpu_control.S'
+      - 'src/defines.h'
+      - 'Makefile'
+      - 'scripts/apu_cycle_proof.py'
+      - 'scripts/test_apu_cycle_proof.py'
       - 'scripts/gdb_rsp_dump.py'
       - '.github/workflows/apu-cycle-proof.yml'
   workflow_dispatch:
@@ -170,11 +183,14 @@ jobs:
           apu_read8=$(symbol apu_read8)
           compile_block=$(symbol compile_block)
           cpu_execute=$(symbol cpu_execute)
+          apu_poll_return=$(symbol apu_poll_return)
+          jit_exit_nz=$(symbol jit_exit_nz)
 
           for value in \
             "$apu_ram" "$apu_map" "$apu_count" "$apu_clock" "$apu_reg_x" "$apu_reg_y" \
             "$apu_accum" "$apu_stack" "$apu_flags" "$apu_halt" "$jit_tags" "$jit_lookup" "$jit_pointer" \
-            "$apu_execute" "$apu_read8" "$compile_block" "$cpu_execute"; do
+            "$apu_execute" "$apu_read8" "$compile_block" "$cpu_execute" \
+            "$apu_poll_return" "$jit_exit_nz"; do
             test -n "$value"
           done
 
@@ -196,6 +212,8 @@ jobs:
             echo "APU_READ8_ADDR=$apu_read8"
             echo "COMPILE_BLOCK_ADDR=$compile_block"
             echo "CPU_EXECUTE_ADDR=$cpu_execute"
+            echo "APU_POLL_RETURN_ADDR=$apu_poll_return"
+            echo "JIT_EXIT_NZ_ADDR=$jit_exit_nz"
           } | tee -a "$GITHUB_ENV"
 
       - name: Run dynamic SPC700 cycle/span proof
@@ -254,6 +272,8 @@ jobs:
             --apu-read8 "0x$APU_READ8_ADDR" \
             --compile-block "0x$COMPILE_BLOCK_ADDR" \
             --cpu-execute "0x$CPU_EXECUTE_ADDR" \
+            --apu-poll-return "0x$APU_POLL_RETURN_ADDR" \
+            --jit-exit-nz "0x$JIT_EXIT_NZ_ADDR" \
             --output "$proof_json" \
             > "$proof_log" 2>&1; then
             cat "$proof_log"
