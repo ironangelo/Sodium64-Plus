@@ -9,6 +9,12 @@ ASSERT(((ABSOLUTE(hdma_indirect_link) + 0x8000) & 0xFFFF0000) == ((ABSOLUTE(hdma
 ASSERT(((ABSOLUTE(hdma_indirect_link) + 0x8000) & 0xFFFF0000) == ((ABSOLUTE(hdma_direct_link) + 0x8000) & 0xFFFF0000), "HDMA word pointers split HI16 bank")
 ASSERT(((ABSOLUTE(hdma_indirect_link) + 0x8000) & 0xFFFF0000) == ((ABSOLUTE(hdma_direct_link) + 2 + 0x8000) & 0xFFFF0000), "HDMA direct index split HI16 bank")
 
+ASSERT(((ABSOLUTE(hdma_mode_link) + 0 + 0x8000) & 0xFFFF0000) == ((ABSOLUTE(hdma_indirect_link) + 0 + 0x8000) & 0xFFFF0000), "HDMA shared HI16 split at hdma_indirect_link")
+ASSERT(((ABSOLUTE(m7a) + 0 + 0x8000) & 0xFFFF0000) == ((ABSOLUTE(m7a) + 2 + 0x8000) & 0xFFFF0000), "HDMA shared HI16 split at m7a")
+ASSERT(((ABSOLUTE(m7a) + 0 + 0x8000) & 0xFFFF0000) == ((ABSOLUTE(m7_old) + 0 + 0x8000) & 0xFFFF0000), "HDMA shared HI16 split at m7_old")
+ASSERT(((ABSOLUTE(m7a) + 0 + 0x8000) & 0xFFFF0000) == ((ABSOLUTE(sect_status) + 0 + 0x8000) & 0xFFFF0000), "HDMA shared HI16 split at sect_status")
+ASSERT(((ABSOLUTE(m7a) + 0 + 0x8000) & 0xFFFF0000) == ((ABSOLUTE(mpy) + 0 + 0x8000) & 0xFFFF0000), "HDMA shared HI16 split at mpy")
+
 /* Palette epoch shares the signed high bank without moving guest fields. */
 ASSERT(((ABSOLUTE(queue_id) + 0x8000) & 0xFFFF0000) == ((ABSOLUTE(pal_epoch_flags) + 0x8000) & 0xFFFF0000), "palette epoch HI16 owner split: pal_epoch_flags")
 ASSERT(((ABSOLUTE(queue_id) + 0x8000) & 0xFFFF0000) == ((ABSOLUTE(hcomp_cgram_base_queues) + 0x8000) & 0xFFFF0000), "palette epoch HI16 owner split: hcomp_cgram_base_queues")

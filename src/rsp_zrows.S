@@ -69,22 +69,33 @@ project:
     lw s4, VRAM_ADDRS
     addiu s2, s2, 0x6000
     addiu s3, s2, 0x2000
-    // Borrow the non-persistent tile workspace and spill dirty flags,
-    // OAM and decode scratch while the map and character caches are live.
+    // The extra six slots overlap command storage. Wait for the prior
+    // RDP list to drain before borrowing it. The CPU publishes after HALT.
+wait_prior_list:
+    mfc0 t0, COP0_DP_STATUS
+    andi t0, t0, 0x740
+    bnez t0, wait_prior_list
     ori s8, zero, 0xf000
     addu s8, s8, s3
+    // The overlay and its DMA helpers run above 13A8. Preserve the
+    // extra 800 bytes in the inactive prefix, including nonzero data.
+    li a0, 0x1000
+    addiu a1, s8, 0x720
+    .word 0x0c0007d1 // jal dma_read
+    li a2, 0x31f
     li a0, VRAM_TABLE
     move a1, s8
     .word 0x0c0007c3 // jal dma_write
-    li a2, MODE7_BOUNDS - VRAM_TABLE - 1
+    li a2, 0xe80 - VRAM_TABLE - 1
     // The 128 map tags fit in AE0..B5F. A valid tag is a negative
-    // signed byte. The character tags in A70..A83 are unsigned IDs
+    // signed byte. The character tags in A70..AA5 are unsigned IDs
     // in halfwords and use FFFF for empty. Neither reaches MODE7_BOUNDS.
     vxor $v14, $v14, $v14, 0
     li t1, 0xae0
     li t2, MODE7_BOUNDS
     vnor $v13, $v14, $v14, 0
 clear_tags:
+    sqv $v13, 0, -128, t1
     addiu t1, t1, 16
     bne t1, t2, clear_tags
     sqv $v14, 0, -16, t1
@@ -95,8 +106,6 @@ clear_tags:
     li t8, 7
     li t9, 127
     li s0, 0xa20
-    sqv $v13, 0, 80, s0
-    sqv $v13, 0, 96, s0
     li t0, 0x20000010
     li t1, 0x0002007f
     li t2, 0x3f80000e
@@ -105,31 +114,24 @@ clear_tags:
     sw t1, 0xa44
     sw t2, 0xa48
     sw t3, 0xa4c
-    li t0, 0x00000100
-    li t1, 0x02000300
-    li t2, 0x04000500
-    li t3, 0x06000700
+    li t0, 0x00010203
+    li t1, 0x04050607
     sw t0, 0xa50
     sw t1, 0xa54
-    sw t2, 0xa58
-    sw t3, 0xa5c
-    li t0, 0x08000800
-    sw t0, 0xa60
-    sw t0, 0xa64
-    sw t0, 0xa68
-    sw t0, 0xa6c
     lqv $v15, 0, 32, s0
-    lqv $v18, 0, 48, s0
-    lqv $v19, 0, 64, s0
+    lpv $v18, 0, 48, s0
+    // Double the 0x400 lane and broadcast it for the eight-pixel stride.
+    vaddc $v19, $v18, $v18, 0
+    vor $v19, $v14, $v19, 12
     // Preserve the gather register in the slot just consumed by v19.
     sqv $v20, 0, 64, s0
-    // SPV at element 8 stores the high eight bits after a one-bit
-    // left shift. Each byte is twice the slot. Split slots 1 and 3
-    // by bit 5 of the character hash to use all ten slots.
-    spv $v18, 8, 112, s0
+    // Sixteen entries point at 100..5FF and B80..E7F. Each byte
+    // is a halfword tag offset and six bits below the data address.
     spv $v18, 8, 144, s0
-    li t0, 0x00100412
-    sw t0, 0xab0
+    li t0, 0x10122a2c
+    sw t0, 0xab8
+    li t0, 0x2e303234
+    sw t0, 0xabc
     .org 0x108
 line:
     li a0, 0xa10
@@ -263,7 +265,16 @@ lane7:
     li a0, VRAM_TABLE
     move a1, s8
     .word 0x0c0007d1 // jal dma_read
-    li a2, MODE7_BOUNDS - VRAM_TABLE - 1
+    li a2, 0xe80 - VRAM_TABLE - 1
+    // Restore the queue tail first, then the shared 1000..131F
+    // code from the main image before returning to the common prefix.
+    li a0, 0x1000
+    addiu a1, s8, 0x720
+    .word 0x0c0007c3 // jal dma_write
+    li a2, 0x31f
+    lw a1, OVERLAY_MAIN_SRC
+    .word 0x0c0007d1 // jal dma_read
+    addiu a1, a1, -0x3a8
     li a0, TILE_TABLE
     .word 0x0800041d // j resume_dirty
     li a2, 1023
@@ -306,13 +317,11 @@ character:
     lhu a2, (0xa30 - 0x56)(a2)
     // Return directly when the previous character is still selected.
     bne t7, a3, select_character
-    srl t6, t7, 1
+    andi t6, t7, 15
     jr ra
     addu t3, s6, a2
 select_character:
-    addu t6, t6, t7
-    andi t6, t6, 0x27
-    lbu t6, 0xa90(t6)
+    lbu t6, 0xab0(t6)
     sll a1, t7, 7
     addu a1, s4, a1
     lhu t0, 0xa70(t6)
