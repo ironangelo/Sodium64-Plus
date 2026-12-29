@@ -97,8 +97,8 @@
 .globl write_vtimel
 .globl write_vtimeh
 
-.globl frame_done,layer_set,vblank_line,fb_border,brightness,hcomp_cgram_event_count,hcomp_cgram_event_overflow
-.globl clip_frame
+.globl frame_done,vblank_line,fb_border,brightness,hcomp_cgram_event_count,hcomp_cgram_event_overflow
+.globl clip_frame, suffix_submit_end, suffix_retired_policy_boundary
 .globl pal_epoch_flags, pal_epoch_owner, hcomp_cgram_base_loop, palette_ready
 .globl vram_table, section_ptr, oam_ptr, vram_trans
 .globl hcomp_cgram_event_overflow, hcomp_cgram_event_ptr, hcomp_cgram_sideband_ptr
@@ -212,10 +212,13 @@ hcomp_cgram_sideband_ptr: .word HCOMP_CGRAM_SIDEBAND_QUEUE1
 hcomp_cgram_event_count: .hword 0
 hcomp_cgram_event_overflow: .byte 0
 .byte 0
+// Exact submitted descriptor pointer (past extra open section); invalidated
+// on a submission without the matching producer lease. Existing padding.
+suffix_submit_end: .word 0
 
 .align 4
-// Values that control the cooldown between frame sections (shift, minimum, increment)
-section_vals: .word 0x000401, 0x010801, 0x021001, 0x000400, 0x000200, 0x000100
+// Retired precision table: preserve the audited data layout.
+suffix_retired_policy_boundary: .space 24
 
 .align 4
 vram_funcs: .word 0, vram_trans8, vram_trans9, vram_trans10 // VRAM address translation functions
@@ -273,15 +276,18 @@ m7_latched:
     nop
     jal make_section
     lhu a0, %lo(cur_line)(t2)
-    lbu t2, precision_set
-    lui t1, %hi(cooldown)
-    lbu t0, %lo(cooldown)(t1)
-    addu t1, t1, t2
-    lbu t1, %lo(section_vals + 3)(t1) // Increment
-    lbu t2, section_vals + 1(t2) // Shift
-    add t1, t1, t0
+    // The sole ordinary-section policy is the previously validated default.
+    // Increment the stored byte; shift the *old* byte before handing off.
+    lbu t0, cooldown
+    addiu t1, t0, 1
     sb t1, cooldown
-    srl t0, t0, t2
+    li t2, 2 // Preserve the original default-path scratch values.
+    b skip_section
+    srl t0, t0, 2
+    // Preserve all following hot code addresses.
+    .rept 5
+    nop
+    .endr
 
 skip_section:
     // Update the section status and trigger HDMA
@@ -367,9 +373,14 @@ vblank_end:
     sb zero, rdnmi
 
     // Reset the frame status and start the first section
-    lbu t0, precision_set
-    lbu t0, section_vals + 2(t0) // Minimum
+    li t0, 16
     sb t0, cooldown
+    b fixed_policy_reset_done
+    nop
+    .rept 2
+    nop
+    .endr
+fixed_policy_reset_done:
     sh zero, sect_status
     sh zero, cur_line
     sw zero, m7_span
@@ -641,7 +652,7 @@ rsp_frame:
     lhu a0, cur_line
 rsp_submit:
 #ifdef SODIUM64_REMOTE
-    // Count an actual guest boundary before optional renderer skipping.
+    // Count the actual guest boundary before handing off its sections.
     // Remote durations expire here, not at VI or rendered frame cadence.
     lw t0, remote_guest_frames
     addiu t0, t0, 1
@@ -663,19 +674,11 @@ remote_guest_count_done:
     jal make_section
     xori t6, t5, 4 // Current
 
-    // Skip rendering frames based on the setting
-    lbu t0, skipped_set
-    srl t0, t0, 2
-    lbu t1, skip_emulate
-    bge t1, t0, skip_reset
-    li t0, 0
-    addi t0, t1, 1
-
-skip_reset:
-    // Update the skip counter and the section pointers if not skipped
-    la t1, skip_emulate
-    bnez t0, ignore_frame
-    sb t0, (t1)
+    // Every completed guest frame hands off its queue exactly once.
+    b submit_sections
+    move t0, zero
+    .space 44 // Keep the linked renderer and cache layout.
+submit_sections:
     jal fold_black_main
     nop
     sb t6, queue_id
@@ -779,25 +782,28 @@ frame_mask:
     lbu t1, fps_emulate
     addi t0, t0, 1
     sb t0, frame_count
-    lbu t2, skipped_set
+    b fixed_frame_rate_count
     addi t1, t1, 1
-    srl t2, t2, 2
-    add t1, t1, t2
+    nop
+    nop
+    nop
+fixed_frame_rate_count:
     sb t1, fps_emulate
     li t0, 0x80 // Set VI mask
     sw t0, 0xA430000C // MI_MASK
 
-    // Update/reset values for the next frame
-    lbu t0, layer_set
+    // Keep the fixed queue layout and submit mask selector zero (BACK).
+    nop
+    nop
     lbu t1, fb_border
     jal submitted_height
     nop
     lw t3, sect_queues(t5)
     lw t7, oam_queues(t5)
-    srl t0, t0, 2
+    nop
     addi t1, t1, 8
     addi t2, t2, -1
-    sw t0, DMEM(MASK_SEL)(t5)
+    sw zero, DMEM(MASK_SEL)(t5)
     sw t1, DMEM(FB_OFFSET)(t5)
     sw t2, DMEM(FRAME_END)(t5)
     sw t3, DMEM(SECTION_PTR)(t5)
@@ -836,22 +842,10 @@ frame_wait:
     jr t4
     sw t0, 0x0010(t1) // SP_STATUS
 
-ignore_frame:
-    // Reset pointers and consume the skipped producer lease. Shared HI16
-    // asserted: same instruction count, even for a second VBlank without begin.
-    lw t0, sect_queues(t5)
-    lw t1, oam_queues(t5)
-.set push
-.set noat
-    lui $1, %hi(section_ptr)
-    sw t0, %lo(section_ptr)($1)
-    sw t1, %lo(oam_ptr)($1)
-    sw zero, %lo(pal_epoch_owner)($1)
-.set pop
-    // An unsubmitted frame cannot carry its VRAM invalidations forward.
-    lui t0, %hi(m7_cached)
-    jr t4
-    sw zero, %lo(m7_cached)(t0)
+frame_submit_end:
+    // No discarded-frame entry. Queue ownership is retired in the normal
+    // handoff, including a forced-blank submit before the end of VBlank.
+    .space 44
 
 .align 5
 vram_trans8: // t0: address, t6: return - t1: output
@@ -2058,9 +2052,11 @@ fold_black_main:
     lbu t0, 63(t2)
     bne t0, 224, fold_return
     nop
-    lbu t0, layer_set
-    bnez t0, fold_return
+    b fixed_fold_order
     nop
+    nop
+    nop
+fixed_fold_order:
     lbu t0, vblank_line
     bne t0, 225, fold_return
     lhu t0, 38(t2)
@@ -2212,9 +2208,11 @@ clip_rules:
     lhu t0, 12(t1)
     bnez t0, clip_done
     nop
-    lbu t0, layer_set
-    bnez t0, clip_done
+    b fixed_clip_order
     nop
+    nop
+    nop
+fixed_clip_order:
     lbu t0, vblank_line
     bne t0, 225, clip_done
     nop
@@ -2370,9 +2368,10 @@ clip_chart:
 // palette marker. Close that descriptor so the RSP clears the tail
 // instead of showing stale rows from the last use of the framebuffer.
 prepare_palette:
-    lbu t0, frame_done
+    lui t3, %hi(frame_done)
+    lbu t0, %lo(frame_done)(t3)
     beqz t0, fixed_subtract
-    nop
+    sw a0, %lo(suffix_submit_end)(t3) // Capture submitted extent before a0 is reused.
     lbu t0, vblank_line
     addiu t0, t0, -1
     sb t0, -1(a0)
@@ -2840,9 +2839,11 @@ covered_check:
     lbu t0, frame_done
     bnez t0, half_normal
     nop
-    lbu t0, layer_set
-    bnez t0, half_normal
+    b fixed_half_order
     nop
+    nop
+    nop
+fixed_half_order:
     lbu t0, vblank_line
     bne t0, 225, half_normal
     nop

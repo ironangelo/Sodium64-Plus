@@ -48,8 +48,8 @@ body:
     id: settings
     attributes:
       label: Emulator settings
-      description: Frames Skipped, Audio Output, APU Underclock, Frame Precision; report any changes to defaults. If unknown, say so.
-      placeholder: "Frames Skipped 0; Audio Output On; APU Underclock Off; Frame Precision Medium"
+      description: Report whether the optional FPS Counter was enabled. Other emulation settings are fixed.
+      placeholder: "FPS Counter Off"
     validations:
       required: true
   - type: textarea

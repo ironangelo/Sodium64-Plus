@@ -5,7 +5,7 @@
 #include <string.h>
 #include "../../src/remote_control.h"
 volatile uint16_t joyxlh[4];
-unsigned char apu_clock=42,audio_set,precision_set,skipped_set,underclk_set=4;
+unsigned char apu_clock=42,audio_set,precision_set=0x5a,skipped_set,underclk_set=4;
 unsigned char dsp_buffer[8192],dsp_regs[128],enabled;
 uint16_t dsp_pointer;
 static unsigned now,fail_send,frame_ready=1,menus,raw_packets,frame_packets,cases;

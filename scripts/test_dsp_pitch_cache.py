@@ -132,7 +132,7 @@ def main():
                 before = cpu.regs.copy()
                 cpu.memory_writes.clear()
                 cpu.execute(symbols['apu_write8'])
-                assert cpu.regs[19] == 1000-clock and cpu.read(symbols['jit_tags']+12) == 0x12345679
+                assert cpu.regs[19] == 979 and cpu.read(symbols['jit_tags']+12) == 0x12345679
                 assert cpu.read(symbols['apu_ram']+0xf3,1) == cpu.read(regs+register,1) == 0xd7
                 assert cpu.read(cache+offset,2) == cpu.read(regs+offset+2,1) | (cpu.read(regs+offset+3,1) << 8)
                 assert all(cpu.regs[i] == before[i] for i in range(32) if i not in (1,8,9,10,19))

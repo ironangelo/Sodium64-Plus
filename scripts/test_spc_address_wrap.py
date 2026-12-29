@@ -47,7 +47,7 @@ def case(cpu, s, pc, code, target, cycles, *, clock=21, flags=0, initial=None,
         cpu.before_instruction[s['apu_read8']] = observe
         cpu.execute(s['apu_execute'], stop=s['cpu_execute'])
         assert cpu.read(s['apu_count'], 2) == target, 'incorrect guest target'
-        assert START_DEBT - cpu.regs[19] == cycles * clock, 'incorrect cycle debit'
+        assert START_DEBT - cpu.regs[19] == cycles * 21, 'incorrect cycle debit'
         header = jit_header(cpu.read(lookup))
         assert header and cpu.read(header, 2) == (pc >> 6) * 4, 'incorrect source start tag'
         assert cpu.read(header + 2, 2) == (end >> 6) * 4, 'incorrect source end tag'

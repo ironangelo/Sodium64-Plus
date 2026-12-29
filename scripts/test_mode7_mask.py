@@ -158,7 +158,8 @@ def main(elf):
         for pos,val in changes:d[pos]=val
         assert predicate(m,s,d)==(0,0),changes
         count+=1
-    assert predicate(m,s,masked_section(192,7,21,235),1)==(0,0)
+    for marker in range(256):
+        assert predicate(m,s,masked_section(192,7,21,235),marker)==predicate(m,s,masked_section(192,7,21,235),0)
     count+=1
     # Linked packet/queue ownership for genuine partial and all-math regions.
     for slot in (0,4):

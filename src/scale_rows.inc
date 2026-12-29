@@ -889,9 +889,11 @@ m7_window:
     sltiu t0, t7, 9
     beqz t0, m7_uncolored
     nop
-    lbu t0, layer_set
-    bnez t0, m7_uncolored
+    b fixed_color_window_order
     lbu t0, 46(s2)
+    nop
+    nop
+fixed_color_window_order:
     lbu t1, 47(s2)
     sltu a1, t1, t0
     bnez a1, m7_uncolored
@@ -1004,9 +1006,11 @@ m7_rect:
 m7_mask_bounds:
     move v0, zero
     move v1, zero
-    lbu t0, layer_set
-    bnez t0, m7_mask_return
+    b fixed_mask_order
     lbu t0, 62(s2)
+    nop
+    nop
+fixed_mask_order:
     andi t0, t0, 0xbf
     bnez t0, m7_mask_return
     lw t0, 36(s2) // BG windows 0xffff, fixed white 0xfffe

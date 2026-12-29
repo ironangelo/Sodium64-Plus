@@ -45,7 +45,7 @@ def image(path):
 
 
 def initial_state(case):
-    before, clock = case.get('before', 100000), case['clock']
+    before, clock = case.get('before', 100000), 21
     index = max(0, case['address'] - 0xfd)
     index = index if index < 3 else 0
     period = PERIODS[index]
@@ -68,7 +68,7 @@ def initial_state(case):
 
 def oracle(case, state):
     result = {name: list(values) for name, values in state.items()}
-    address, after = case['address'], case.get('before', 100000) - case['clock']
+    address, after = case['address'], case.get('before', 100000) - 21
     if address not in KNOWN:
         offset = address + (case.get('rom', 0) if address >= 0xffc0 else 0)
         value = ram_byte(offset) if offset < 65536 else ipl_byte(offset - 65536)
@@ -154,7 +154,7 @@ def execute(loaded, case, *, handler=False, mutation=None):
     cpu.pattern(case.get('ordinal', 0))
     cpu.regs[2], cpu.regs[9] = 0x12345678, sx32(0xbad00040)
     cpu.regs[4] = case['address']
-    cpu.regs[19] = sx32(case.get('before', 100000) - (case['clock'] if handler else 0))
+    cpu.regs[19] = sx32(case.get('before', 100000) - (21 if handler else 0))
     before = [cpu.regs[i] for i in PRESERVED]
     cp_before = dict(cpu.cp)
     if case['address'] in KNOWN:
@@ -169,16 +169,16 @@ def execute(loaded, case, *, handler=False, mutation=None):
     expected_value, expected_state = oracle(case, state)
     assert cpu.regs[2] == expected_value, ('value oracle', case, cpu.regs[2], expected_value)
     assert read_state(cpu) == expected_state, ('timer state oracle', case, read_state(cpu), expected_state)
-    assert signed(cpu.regs[19], 32) == case.get('before', 100000) - case['clock'], ('cycle debit', case)
+    assert signed(cpu.regs[19], 32) == case.get('before', 100000) - 21, ('cycle debit', case)
     assert [cpu.regs[i] for i in PRESERVED] == before, ('preserved caller register', case)
     assert cpu.cp == cp_before and not cpu.cp_writes and not cpu.cache_ops, 'CP0/cache changed'
     if case['address'] in KNOWN:
-        assert cpu.handler_debts == [case.get('before', 100000) - case['clock']], ('handler deadline', case)
+        assert cpu.handler_debts == [case.get('before', 100000) - 21], ('handler deadline', case)
     return cpu
 
 
 def scenarios():
-    for clock in (21, 42):
+    for clock in range(256):
         for rom in (0, 64):
             for address in (0, 1, 0xef, 0x100, 0x1f0, 0x1ff, 0x200,
                             0x3fff, 0x4000, 0x7fff, 0x8000, 0xffbf, 0xffc0, 0xfffd, 0xffff):
@@ -207,7 +207,7 @@ def find_word(cpu, start, end, predicate):
 
 
 def missing_clock(cpu):
-    pc = find_word(cpu, 'apu_read8', 'io_read8', lambda w: w == 0x02689822)
+    pc = find_word(cpu, 'apu_read8', 'io_read8', lambda w: w == 0x2273ffeb)
     cpu.write(pc, 0)
 
 
@@ -246,7 +246,7 @@ def check_ram_pages(memory, symbols):
             cpu.regs[4], cpu.regs[5], cpu.regs[19] = address, value, 1000
             cpu.memory_writes.clear()
             cpu.execute(symbols['apu_write8'])
-            assert cpu.regs[19] == 1000-clock
+            assert cpu.regs[19] == 979
             assert cpu.memory_writes == [((ram+address) & 0x1fffffff, 1, value),
                                          (tag & 0x1fffffff, 4, page+0x10001)]
             cpu.pattern(page)
@@ -254,7 +254,7 @@ def check_ram_pages(memory, symbols):
             cpu.memory_writes.clear()
             cpu.execute(symbols['apu_read8'])
             expected = cpu.read(ram+address+64, 1) if page == 1023 else value
-            assert cpu.regs[2] == expected and cpu.regs[19] == 1000-clock
+            assert cpu.regs[2] == expected and cpu.regs[19] == 979
             assert not cpu.memory_writes
             assert cpu.blob(state, 64) == before
             count += 1
@@ -283,10 +283,10 @@ def main():
             assert cpu.backing_reads == [(offset, 1, cpu.regs[2])], ('backing read oracle', case)
             assert not cpu.writes, ('RAM/fallback wrote state', case)
         if baseline:
-            old = execute(baseline, case)
+            old = execute(baseline, dict(case, clock=21))
             assert (cpu.writes, cpu.hi, cpu.lo) == (old.writes, old.hi, old.lo), ('parent state/write equivalence', case)
             assert [cpu.regs[i] for i in range(32) if i not in (1, 8, 9, 31)] == [old.regs[i] for i in range(32) if i not in (1, 8, 9, 31)], ('parent register equivalence', case)
-            assert old.steps - cpu.steps == (8 if known else 0), ('instruction count', case, old.steps, cpu.steps)
+            assert old.steps - cpu.steps == (8 if known else 2), ('instruction count', case, old.steps, cpu.steps)
             assert len(old.backing_reads) == 1
             costs['known_minus8' if known else 'RAM_fallback_equal'] += 1
         counts[case['group']] += 1

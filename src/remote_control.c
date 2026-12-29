@@ -11,6 +11,7 @@ volatile uint32_t remote_pause_pending,remote_pause_target;
 #endif
 uint32_t remote_boot_tv_type=1,remote_boot_ram_bytes;
 extern volatile uint16_t joyxlh[4];
+/* precision_set is the legacy protocol-1 witness, not a renderer control. */
 extern unsigned char apu_clock,audio_set,precision_set,skipped_set,underclk_set;
 extern unsigned char dsp_buffer[8192],dsp_regs[128],enabled;
 extern uint16_t dsp_pointer;

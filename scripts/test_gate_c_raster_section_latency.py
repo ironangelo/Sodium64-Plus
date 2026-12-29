@@ -58,7 +58,7 @@ def lines_until_emit(status: int) -> int:
 
 
 def prove_latency_model() -> None:
-    # Road-valid precision8 can have a nonzero cooldown; four is the first
+    # The fixed default policy can have a nonzero cooldown; four is the first
     # documented value and is enough to prove the semantic distinction.
     base = 0x0004
     adaptive = lines_until_emit(adaptive_dirty(base))
@@ -96,7 +96,7 @@ def prove_source_scope() -> None:
             raise AssertionError(f"{label} still reaches adaptive update_frame")
 
     # Keep unrelated precision-sensitive work adaptive; this is not a global
-    # precision=max rewrite.
+    # global per-line rewrite.
     for label in ADAPTIVE_CONTROLS:
         body = block(src, label)
         if "update_frame" not in body:
