@@ -1,184 +1,96 @@
-# Sodium64
+# Sodium64+
 
-**Play Super Nintendo games on real Nintendo 64 hardware with a compatible flashcart.**
-
-Sodium64 is an experimental SNES emulator written in MIPS and RSP assembly, using the N64’s Reality Signal Processor (RSP) for rendering. This fork focuses on bringing more games closer to their intended speed, restoring missing graphical effects, improving audio behavior, and broadening compatibility without trading away emulation fidelity.
-
-[![Build and Validate](https://github.com/ironangelo/sodium64/actions/workflows/autobuild.yml/badge.svg?branch=master)](https://github.com/ironangelo/sodium64/actions/workflows/autobuild.yml)
+**Super Nintendo emulation on real Nintendo 64 hardware. Built for accuracy, optimized for speed.**
 
 **[Download the latest build](https://github.com/ironangelo/sodium64/releases/latest/download/sodium64.zip)** · [Flashcart setup](#getting-started) · [Tested games](#tested-games-and-performance) · [Report a game test](https://github.com/ironangelo/sodium64/issues/new?template=game_report.yml) · [Roadmap](docs/ROADMAP.md)
 
-**Flashcart-ready:** convert SNES games into standalone N64 ROMs, or use a compatible external-emulator menu. Development is tested on an original NTSC N64 with a SummerCart64 and Expansion Pak. See the setup options below.
+[![Build and Validate](https://github.com/ironangelo/sodium64/actions/workflows/autobuild.yml/badge.svg?branch=master)](https://github.com/ironangelo/sodium64/actions/workflows/autobuild.yml)
 
-> [!NOTE]
-> Work in progress. Some tested games and scenes run at native-frame cadence, while others still have slowdown, rendering errors, or compatibility issues. The aim is native speed with accurate graphics and full-rate audio, not simply a higher FPS counter.
+## A more faithful SNES experience
+
+Sodium64+ uses one set of emulation rules for every game. There are no quality presets to tune. Frame skipping is disabled, the SPC700 sound processor runs at full speed and the audio DSP stays active. Demanding scenes can still take more than one TV refresh to draw.
+
+- **Graphics.** Improved sprite, layer and color handling restores the dark bedroom and rain in *A Link to the Past*, Cranky's platform in *Donkey Kong Country* and the shaft lighting in *Super Metroid*.
+- **Mode 7.** The renderer calculates perspective line by line for the roads in *F-Zero* and *Super Mario Kart* and the terrain in *Pilotwings*. Kart also shows the lower course map and rear view.
+- **Speed and sound.** More efficient CPU instruction handling, graphics transfers and audio mixing leave more time for each frame. Improved NTSC synchronization keeps audio and video in step. The opening circle in *Super Mario World* runs more smoothly.
 
 ## Tested games and performance
 
-The latest snapshot below is from **original N64 hardware**, not a desktop emulator. These are specific gameplay or visual-regression routes, **not whole-game compatibility ratings**.
+These are **gameplay measurements on an original NTSC Nintendo 64** with an Expansion Pak and SummerCart64. Each route uses a reproducible sequence of controller inputs. The table reports rendered frames per second during the indicated part of play, with **frame skip off and full-rate audio**.
 
-| Game | Latest measured FPS | Sampled visual accuracy | Specific native hardware route / frame window |
-| --- | ---: | --- | --- |
-| Super Mario World | **60.06 FPS** | **99.95%** title aperture (51 frames, [#69](https://github.com/ironangelo/sodium64/pull/69)) | Yoshi's Island gameplay (3280-3735); zero repeated presentation intervals in both gameplay and title aperture |
-| Donkey Kong Country | **60.10 FPS** | **100%** Rare logo/intro (294 frames, [#78](https://github.com/ironangelo/sodium64/pull/78)) | Jungle Hijinxs (2180-2576), aggregate timing |
-| Zelda: A Link to the Past | **60.10 FPS** | **99.93%** dark bedroom (29 frames, [#70](https://github.com/ironangelo/sodium64/pull/70)) | Storm (4080-4590); dark bedroom 59.22 FPS (1506-1546), elapsed-time weighted, phase-matched A/B/B/A |
-| Super Mario Kart | **54.09 FPS** | **100%** rear-view transition (50 frames, [#96](https://github.com/ironangelo/sodium64/pull/96)) | Mario Circuit 1 race (2580-3000) |
-| F-Zero | **50.75 FPS** | **97.48%** night demo (41 frames, [#85](https://github.com/ironangelo/sodium64/pull/85)) | Mute City I race (1830-2340) |
-| Pilotwings | **49.19 FPS** | Not quantified against an independent reference | Early flight (3500-3900). The last longer flight measurement (3500-4500) was **47.61 FPS** on #106. |
-| Super Metroid | **59.995 rendered FPS** | **100%** repaired shaft (4 frames, [#103](https://github.com/ironangelo/sodium64/pull/103)) | Repaired shaft (5930-6230), 300 rendered guest frames in 5.0004 seconds; timing-only #103 |
+| Game | Gameplay route | Frame range | FPS | Build |
+| --- | --- | ---: | ---: | --- |
+| Super Mario World | Yoshi's Island 2, running and jumping | 3280–3735 | **60.06** | [#107][107] |
+| Donkey Kong Country | Jungle Hijinxs | 2180–2576 | **60.10** | [#107][107] |
+| The Legend of Zelda: A Link to the Past | Outside Link's house in the storm | 4080–4590 | **60.10** | [#107][107] |
+| Super Metroid | Vertical shaft beyond the blue floor hatch | 5930–6230 | **60.00** | [#103][103] |
+| Super Mario Kart | Mario Circuit 1, single-player race | 2580–3000 | **54.09** | [#109][109] |
+| F-Zero | Mute City I race | 1830–2340 | **50.75** | [#109][109] |
+| Pilotwings | Early flight | 3500–3900 | **49.19** | [#109][109] |
 
-The latest timing comparison used one shared code and data layout on an NTSC N64. Against [#108](https://github.com/ironangelo/sodium64/pull/108), Mario Kart rose from 49.63 to **54.09 FPS**, F-Zero from 49.31 to **50.75 FPS** and early Pilotwings flight from 46.24 to **49.19 FPS**. Each route ran four times in baseline, candidate, candidate, baseline order with identical scripted input, full-rate audio and zero frame skip. Both candidate runs beat both baseline runs in all three games. For the slowest run of 60 consecutive presentation intervals, the refresh count fell from 76 to 70 in Kart, from 75 to 73 in F-Zero and from 81 to 76 in Pilotwings.
+[103]: https://github.com/ironangelo/sodium64/pull/103
+[107]: https://github.com/ironangelo/sodium64/pull/107
+[109]: https://github.com/ironangelo/sodium64/pull/109
 
-Rates use rendered frames divided by total elapsed time. The three games still fall short of native cadence. The other rows retain their earlier timings. Short windows and interrupt phase can affect the average even at native cadence.
+These averages cover specific scenes. They can hide brief slowdowns or repeated frames. *Super Metroid* rounds from 59.995 FPS, with 299 new images presented over 300 refreshes. *Pilotwings* averaged 47.61 FPS over a longer flight on #106.
 
-**Visual accuracy** is the percentage of matching RGB555 pixels in phase-aligned N64 snapshots versus a SNES reference emulator (Snes9x or bsnes), using the selected historical scene and revision linked in each row. It is not a whole-game accuracy score or a comparison against physical SNES output. These historical reference checks and subsequent paired regression checks measure different things. Pilotwings has not yet been quantified in this way.
-
-### Visual fidelity and regressions
-
-The shared cache layout matched all **46 full-frame captures at 41 positions** against archived physical #108 output, including the Kart retry and rear view, F-Zero, Pilotwings, DKC, SMW, Zelda and Super Metroid. Six fresh paired audio checkpoints across the three timed routes matched the complete PCM buffer, write position, voice mask and DSP registers. Scripted input and frame counters matched at the checkpoints. Captures and timing used separate boots. F-Zero still follows a different trajectory from the SNES reference.
-
-The #104 test series checked **430 capture events across 36 cold hardware boots**: 248 visual and 182 digital-audio checkpoints, with exact paired input/state witnesses. The 124 candidate visual capture records matched their respective archived and fresh control image data with **zero differing raw RGB pixels at the sampled frames**. The 91 candidate digital-audio captures matched the ring-buffer PCM and DSP-register witnesses. Visual and audio evidence comes from separate matched runs where required by the private instrumented build; the figures are capture records, not 430 unique images or exhaustive coverage of any game. Exact matching the previous emulator build tests regression safety, not correctness against every SNES scene.
-
-The #105 exterior Mode 7 optimization additionally preserved **134 selected image/audio capture events and 216 state checkpoints across 38 cold hardware boots**, with exact archived and fresh paired witnesses. No persistent cadence regression was detected in the measured control routes. The short Zelda bedroom interval had a sub-refresh Count variation (8.35 ms across 40 frames), with the same 40 VI and 39 publications in each arm. This is not a per-frame peak guarantee.
-
-The combined #106 candidate was checked in **28 native boots**: 54 Pilotwings state checks, 68 F-Zero/Kart/rear-view/retry state checks, 24 Pilotwings image/audio and 14 cached cartridge-state records, and 60 F-Zero/Kart/retry capture events (including 14 telemetry records). All selected fresh and archived witnesses matched exactly, without pixel masks. Mario Kart's measured window was 49.04 to 48.90 FPS (+0.06 ms per frame, one additional repeat, unchanged worst rolling interval); it passed the bounded regression gate, not a speed improvement. F-Zero timing was effectively unchanged. Other game measurements in the table remain the #105 evidence, not new whole-catalog #106 coverage.
-
-The palette producer-lease change used eight matched timing boots and a separate eight-boot fidelity series for F-Zero and Super Mario Kart. All 18 selected visual/digital-audio capture records and input/state checkpoints matched their fresh and archived controls, with no pixel masks. Measured gains were small and consistent rather than a major performance breakthrough; they did not meet the original standalone material-improvement threshold. The separate broad regression series checked 36 further cold boots, 158 state checkpoints, 110 raw-image/digital-audio/telemetry capture events (including 14 telemetry events) and 14 cadence windows across SMW, DKC, Zelda, Pilotwings and Mario Kart rear-view/retry. Every selected fresh and archived fidelity witness matched exactly and every cadence gate passed. These are targeted checks, not a whole-catalog guarantee.
-
-For a direct image-fidelity reference rather than emulator-to-emulator regression, #103 compared four phase-matched Super Metroid active-picture frames with the SNES reference: **0 differing pixels out of 57,344 RGB555 pixels in each frame**, or 229,376 sampled pixels total. That establishes fidelity only for those reference frames, not an overall graphics-accuracy percentage.
-
-### What's improved
-
-- **Super Mario World:** title aperture improved from ~45.5 to ~59 FPS in a short matched window; later title and gameplay regressions preserved native cadence. The #99 physical regression preserved 14 checkpoints and eight timed windows. [#66](https://github.com/ironangelo/sodium64/pull/66) · [#69](https://github.com/ironangelo/sodium64/pull/69) · [#73](https://github.com/ironangelo/sodium64/pull/73) · [#99](https://github.com/ironangelo/sodium64/pull/99)
-- **Donkey Kong Country:** restored Cranky's platform and the Rare logo. In a prior comparison, 294 aligned logo frames matched the visible RGB555 reference. Jungle Hijinxs retains native cadence; 13 physical checkpoints were preserved in #99. [#68](https://github.com/ironangelo/sodium64/pull/68) · [#77](https://github.com/ironangelo/sodium64/pull/77) · [#78](https://github.com/ironangelo/sodium64/pull/78) · [#99](https://github.com/ironangelo/sodium64/pull/99)
-- **Zelda:** restored dark-room lighting, rain and lightning. The matched storm interval is 59.92 → **60.02 FPS** in #99; one fewer repeat and 20 exact regression checkpoints. [#70](https://github.com/ironangelo/sodium64/pull/70) · [#71](https://github.com/ironangelo/sodium64/pull/71) · [#99](https://github.com/ironangelo/sodium64/pull/99)
-- **Super Mario Kart:** reconstructed the lower map and road perspective, plus rear-view and retry-transition fixes. Mario Circuit 1's measured race window rose from 29.43 to **46.67 FPS** over successive changes; #99 preserved 67/67 physical rear-view/retry regression checkpoints. [#81](https://github.com/ironangelo/sodium64/pull/81) · [#82](https://github.com/ironangelo/sodium64/pull/82) · [#87](https://github.com/ironangelo/sodium64/pull/87) · [#93](https://github.com/ironangelo/sodium64/pull/93) · [#99](https://github.com/ironangelo/sodium64/pull/99)
-- **F-Zero:** improved road projection and distance shading. Mute City I's measured race window rose from 39.76 to **46.69 FPS**; #99 alone improved 43.68 → 46.69 (+6.89%), reducing repeated intervals from 191 to 145. [#82](https://github.com/ironangelo/sodium64/pull/82) · [#83](https://github.com/ironangelo/sodium64/pull/83) · [#85](https://github.com/ironangelo/sodium64/pull/85) · [#99](https://github.com/ironangelo/sodium64/pull/99)
-- **Pilotwings:** matched flight window improved from 42.96 to **43.18 FPS** in #99, maintaining all ten checkpoint images, digital audio and input in every paired run. [#97](https://github.com/ironangelo/sodium64/pull/97) · [#99](https://github.com/ironangelo/sodium64/pull/99)
-
-- **Super Metroid:** restored the full-add color effect in the tall shaft past the blue floor hatch through a guarded, general PPU compositor path. On real NTSC N64 hardware, four phase-matched active-picture frames matched the SNES reference exactly (57,344 RGB555 pixels each), with two earlier room checkpoints unchanged. Targeted Donkey Kong Country and Zelda regression runs preserved all 84 checked RGB/audio/input capture events; no persistent cadence loss in those measured routes. In a separate timing-only run of the repaired shaft (300 rendered guest frames, 5.0004 seconds), the candidate reached **59.995 rendered FPS** (299 presentations, 59.795/s). The old blank output is not a fidelity-equivalent control; this is an absolute measured result, not a speed-up, full-game, peak-cadence or audio-parity claim.
-
-- **Fixed-port VRAM MDMA:** batched eligible incrementing-source WRAM transfers to one VRAM byte port. On the matched #101 baseline, F-Zero improved from 47.51 to **48.64 FPS** (repeated in reverse order); Super Mario Kart from 47.56 to **48.20 FPS** and the demanding Pilotwings flight segment from 43.76 to **44.23 FPS** (one matched pair each). DKC, SMW and Zelda retained their checked output and cadence; all 67 Mario Kart rear-view/retry checkpoints matched in each witness run (no cadence claim for that route). All 640 capture records across 44 validation runs matched their respective reference and fresh control checkpoints.
-
-- **Mapped-source paired VRAM MDMA:** #104 groups eligible mode-1, incrementing mapped-source transfers to the paired VRAM byte ports, with generic fallback for other mappings and transfer shapes. Mario Circuit 1 improved from 48.20 to **49.04 FPS** (+1.74%; 102 to 94 repeated intervals in each matched order). F-Zero was essentially unchanged at 48.63 → 48.65 FPS, and targeted DKC, SMW, Zelda and Pilotwings runs showed no sustained cadence regression. The rear-view/give-up/retry test preserved all 31 selected image and all 31 selected audio/input checkpoints in each arm; no timing claim for that route. [#104](https://github.com/ironangelo/sodium64/pull/104)
-
-- **Mode 7 exterior rows:** #105 avoids the dead map lookup when the existing guarded static-scale producer proves that an entire row lies outside the map and must sample tile zero. Pilotwings improved from 44.25 to **46.02 FPS** across the matched 1000-frame flight route, elapsed-time weighted. In its demanding first 400 frames, the A/B/B/A average rose from 40.23 to **44.08 FPS** (+9.56%), repeated intervals fell from 196 to 145/144, and the worst rolling 60 intervals improved from 95 to 85 refreshes. Subsequent flight windows were neutral; F-Zero, Super Mario Kart including rear-view/retry, DKC, SMW and Zelda retained exact selected image/audio/input witnesses. Timing and visual/audio captures were taken in separate runs; no peak claim for aggregate-only routes. [#105](https://github.com/ironangelo/sodium64/pull/105)
-
-- **DSP-1 paired reads:** #106 combines two certified generic CPU byte reads into a single DSP-1 I/O TLB dispatch when the same subpage, effective address, mapping and DSP phase are safe; other cases use the scalar path. Independently on #104, the Pilotwings three contiguous flight windows improved 40.23 to 41.43, 47.08 to 48.76 and 47.53 to 49.25 FPS. Applied together with #105 exterior rows, a fresh matched A/B/B/A against #104 measured **44.24 to 47.61 FPS** over frames 3500-4500 (elapsed-time weighted, +7.60%); the critical first 400 frames improved 40.22 to **45.52 FPS** (+13.18%), repeats 196 to 127, worst rolling 60 intervals 95 to 82. These are directly measured combined gains, not a sum or a separately matched #105-to-#106 speedup. Exact selected visual/digital-audio/input and named cached cartridge-owner data were preserved in independent and combined runs. [#106](https://github.com/ironangelo/sodium64/pull/106)
-
-- **Palette producer lease:** reuses unchanged, fully prepared palette groups only when the current producer owns the matching queue and the legacy palette is certified. Cold, active color-write, overflow, skipped, fixed-subtraction and no-owner paths retain the scalar conversion or invalidate the witness. In matched native A/B/B/A runs, F-Zero rose from 48.66 to **49.08 FPS** and Mario Kart from 48.90 to **49.44 FPS**. Repeated intervals fell 119 to 113/114 and 95 to 90/90 respectively; worst rolling 60 remained 75 refreshes in F-Zero and improved 77 to 76 in Mario Kart. This is a modest repeatable difference, not a claim that the preregistered materiality gate passed. Separate F/K image/audio/input controls matched exactly. A newer single matched Pilotwings early-flight pair (3500-3900) measured 45.53 to **46.09 FPS**, with repeated intervals 126 to 121 and max VI interval 2 unchanged. Donkey Kong Country jungle aggregate timing remained 60.096 to 60.096 FPS. The phase-matched Zelda bedroom A/B/B/A preserved repeat counts and worst-interval witnesses; storm aggregate timing was 60.04 to 60.10 FPS with zero repeated intervals. SMW Island retained 60.06 FPS and zero repeats; the short title aperture shifted from 60.66 to 60.06 FPS (49 to 50 VI, +0.165 ms/frame within the original gate), with zero repeats, max VI interval 1 and worst rolling interval 49 preserved. Selected rear-view/retry image/audio and telemetry controls also matched exactly; no cadence claim for that route.
-
-All results refer to specific hardware, inputs, settings and frame windows. The latest matched tests used frameskip 0 and full-rate audio; timing/audio and visual witnesses were taken in separate matched runs. Prior visual and audio fixes are regression-tested on unrelated control games.
-
-### Recent highlights
-
-- **Mode 7:** per-scanline perspective projection, lower course-map reconstruction, fixed-color effects, and a second horizontally flipped perspective view with guarded color-window handling. [#81](https://github.com/ironangelo/sodium64/pull/81) · [#82](https://github.com/ironangelo/sodium64/pull/82) · [#85](https://github.com/ironangelo/sodium64/pull/85) · [#87](https://github.com/ironangelo/sodium64/pull/87)
-- **Lighting and color:** restored specific missing light, shadow, window, and palette effects through general PPU rules rather than game-name detection. [#68](https://github.com/ironangelo/sodium64/pull/68) · [#70](https://github.com/ironangelo/sodium64/pull/70) · [#71](https://github.com/ironangelo/sodium64/pull/71) · [#80](https://github.com/ironangelo/sodium64/pull/80)
-- **Timing and audio:** improved NTSC video/audio synchronization, reduced CPU work for memory transfers, and optimized DSP mixing and SPC700 block execution while preserving measured digital output. [#67](https://github.com/ironangelo/sodium64/pull/67) · [#74](https://github.com/ironangelo/sodium64/pull/74) · [#86](https://github.com/ironangelo/sodium64/pull/86)
-- **Performance:** selective VRAM transfers, improved SPC700 state/cache locality, fewer Mode 7 renderer stalls and unnecessary sprite-cache transfers. [#94](https://github.com/ironangelo/sodium64/pull/94) · [#95](https://github.com/ironangelo/sodium64/pull/95) · [#97](https://github.com/ironangelo/sodium64/pull/97) · [#99](https://github.com/ironangelo/sodium64/pull/99)
-- **Development:** production builds exclude remote-control and profiling infrastructure; linked regressions and ares validation run in CI. [Build details](docs/RELEASE_BUILDS.md) · [Validation](docs/VALIDATION.md)
+**Visual checks run separately.** For example, four frames from the repaired *Super Metroid* shaft matched the SNES reference emulator pixel for pixel. The *Super Mario World* opening circle is a separate test from the level timed above. See [hardware results, visual comparisons and development history](docs/HARDWARE_RESULTS.md) for the individual tests and their limits.
 
 ## Getting started
 
-### What you'll need
+You'll need a Nintendo 64, a compatible flashcart or another way to launch N64 ROMs, and your own legally obtained `.sfc` or `.smc` game images. Games are not included. Testing uses 8 MiB of RAM with an Expansion Pak. Other configurations have less coverage.
 
-- A real Nintendo 64 and a compatible flashcart or other way to boot N64-format ROMs. Physical benchmarks in this fork use an NTSC console with 8 MiB of RAM (Expansion Pak); other configurations are not equally validated.
-- SNES cartridge images you are legally entitled to use, in `.sfc` or `.smc` format. Games are not included.
-- [Python 3](https://www.python.org/downloads/) if you want to create standalone N64-format ROMs.
+### Convert a game for your flashcart
 
-### Recommended: convert and launch individual games
-
-1. Download [`sodium64.zip`](https://github.com/ironangelo/sodium64/releases/latest/download/sodium64.zip) and extract it to an empty folder. It contains `sodium64.z64` and `rom-converter.py`.
-2. Copy your SNES images into that folder. Keep original dumps and saves backed up.
-3. Open a terminal **in that folder** and run:
-
-   On Windows:
-
-   ```powershell
-   py -3 rom-converter.py
-   ```
-
-   On Linux or macOS:
-
-   ```sh
-   python3 rom-converter.py
-   ```
-
-4. The converter places the bootable N64 `.z64` files in `out/`. Copy the converted games to your flashcart, then launch them as N64 ROMs.
+1. Install [Python 3](https://www.python.org/downloads/). Download and extract [`sodium64.zip`](https://github.com/ironangelo/sodium64/releases/latest/download/sodium64.zip) into an empty folder. It contains `sodium64.z64` and `rom-converter.py`.
+2. Back up your games and saves. Put copies of the SNES images in that folder and open a terminal there.
+3. Run `py -3 rom-converter.py` on Windows or `python3 rom-converter.py` on Linux or macOS.
+4. Copy the resulting `.z64` files from `out/` to your flashcart and launch them like other N64 games.
 
 > [!IMPORTANT]
-> If the converter offers to rewrite the original inputs as headerless `.smc` files, answer **N** unless you specifically need that format and are working on copies. Answering **y** replaces the input files. Existing files with the same output name can also be overwritten.
+> Answer **N** if the converter offers to rewrite your inputs as headerless `.smc` files, unless you specifically need that format. Answering **y** replaces the input files. The converter can also overwrite existing outputs with the same name.
 
-### Alternative: direct loading on a supported flashcart
+### Load games directly from a supported menu
 
-Some flashcart menus can launch SNES images through an external emulator. For an EverDrive with the documented external-emulator feature, copy `sodium64.z64` to `ED64/emu/` on its SD card and rename it to `smc.v64`. Use **headerless `.smc`** game images. The converter's optional input conversion can produce these (use copies only).
+On an EverDrive with external emulator support, copy `sodium64.z64` into `ED64/emu/`, rename it to `smc.v64` and use headerless `.smc` images. The converter can produce these from copies of your games.
 
-Other flashcarts, including SummerCart64, have menu- and firmware-dependent integration. If your menu does not support Sodium64 directly, try the standalone converted-ROM approach above. The public download does not require or include the project's private benchmark menu.
+Support on other flashcarts, including SummerCart64, depends on the menu and firmware. Use the converted `.z64` files if your menu lacks direct support. The public build works independently of the private test menu.
 
 ## Controls
 
-The N64 controller's C-buttons serve as the four SNES face buttons.
-
-| Nintendo 64 controller | Emulated SNES input |
-| :--- | :--- |
-| C-up | X |
-| C-right | A |
-| C-down | B |
-| C-left | Y |
+| N64 controller | SNES input |
+| --- | --- |
+| C-up / C-right / C-down / C-left | X / A / B / Y |
 | D-pad | D-pad |
 | L / R | L / R |
-| A | Start |
-| B | Select |
-| Start | Sodium64 settings |
+| A / B | Start / Select |
+| Start | Open or close the emulator menu |
 
-In the settings menu, use the D-pad to navigate and change options; press Start again to return to the game.
-
-The emulator uses one fixed rendering and full-rate audio policy. There are no graphics-precision, layer-order, frame-skip, audio-disable, or APU-underclock settings. The optional FPS Counter can be enabled for observation, but it does not by itself establish frame pacing, stereo fidelity, or native SNES timing.
+Use the D-pad in the menu to toggle the optional FPS counter. The counter alone cannot tell you whether frames are evenly spaced or sound and controls are accurate.
 
 ## Compatibility and limitations
 
-Sodium64 remains experimental. Compatibility varies with the game, cartridge hardware, and graphical effects.
-
-- Complex Mode 7 transforms, color calculations, windows, and timing-sensitive effects are still incomplete. The rear-view corrections are not a guarantee against every intermittent track corruption.
-- Demanding scenes, including portions of **F-Zero**, **Super Mario Kart**, **Pilotwings**, and **A Link to the Past**, still miss the native frame budget. A few smooth sequences do not prove a complete game runs at full speed.
-- DSP-1 support is partial. **Super FX / Super FX 2 and SA-1 are roadmap goals**, not currently supported implementations.
-- The public build does not offer a save-state system; normal cartridge SRAM behavior depends on the game and flashcart save setup. Back up your saves.
-- PAL and NTSC should be judged against their own intended cadence. Most published physical benchmarks are NTSC; compatibility and analog audio or controller-to-TV latency are not comprehensively validated.
+- This emulator is experimental. Complex Mode 7 scenes, color math, windows and timing-sensitive effects can still show errors, including intermittent track corruption. The measured *F-Zero* race follows a different trajectory from the SNES reference. The three Mode 7 routes above and some scenes in *A Link to the Past* still run below native speed.
+- DSP-1 support is partial. Super FX, Super FX 2 and SA-1 support is planned.
+- The public build has no save states. Cartridge SRAM saving depends on your game and flashcart setup. Keep backups.
+- PAL and NTSC have different target refresh rates. Most tests use NTSC. Analog audio quality and controller-to-screen latency have limited test coverage.
 
 ### Help test Sodium64
 
-Have a real N64 and a compatible flashcart? **[Share a game test or report a bug](https://github.com/ironangelo/sodium64/issues/new?template=game_report.yml)**. Successful tests are as useful as boot, graphical, audio, input or performance problems. For example, try the tall shaft past the blue floor hatch in Super Metroid and tell us how it looks, sounds and responds. No FPS measurement is required.
-
-Include the scene, game revision, hardware, settings and Sodium64 version (PR or commit if known, otherwise download date or unknown). [Browse existing reports](https://github.com/ironangelo/sodium64/issues) first. Reports are public; please do not upload ROMs, cartridge data or private save files.
+[Browse reports](https://github.com/ironangelo/sodium64/issues) or [share a game test](https://github.com/ironangelo/sodium64/issues/new?template=game_report.yml). Tell us what worked or what went wrong with graphics, sound, input or speed. Include the scene, game revision, hardware, settings and emulator version or download date if known. No FPS measurement is required. Reports are public. Please keep ROMs, cartridge data and private saves out of reports.
 
 ## Building from source
 
-Sodium64 uses the [libdragon](https://github.com/DragonMinded/libdragon) toolchain and build tools. With the compatible N64 SDK configured, build from the repository root:
-
-```sh
-make
-```
-
-The normal output is `sodium64.z64`. The reproducible CI SDK setup is documented in [`scripts/setup_n64_ci.sh`](scripts/setup_n64_ci.sh), and the [build workflow](.github/workflows/autobuild.yml) shows the exact validation commands. Use [`docs/RELEASE_BUILDS.md`](docs/RELEASE_BUILDS.md) for the separated profiling and USB laboratory variants; those are for development, not ordinary play.
+Sodium64+ is written in MIPS and RSP assembly and uses the N64's Reality Signal Processor for rendering. Install a compatible [libdragon](https://github.com/DragonMinded/libdragon) toolchain and run `make` in the repository root to build `sodium64.z64`. See the [SDK setup script](scripts/setup_n64_ci.sh), [build workflow](.github/workflows/autobuild.yml) and [production and laboratory builds](docs/RELEASE_BUILDS.md). Profiling and USB test tools stay out of the public download.
 
 ## Development direction
 
-The goal is a high-fidelity SNES implementation at intended native temporal speed on real Nintendo 64 hardware, with synchronized full-rate audio and broader cartridge support.
+The goal is native SNES speed, faithful graphics, synchronized sound and responsive controls across a wider range of games and cartridge hardware. Focused pull requests are welcome. Include a reproducible test or measurements for performance and accuracy claims.
 
-Development is organized around isolated experiments and reproducible evidence: linked CPU/RSP tests, emulator smoke checks, and physical N64 milestone measurements. Changes that improve a selected title should preserve results in unrelated control games, without per-title rendering shortcuts.
-
-| Document | Details |
-| --- | --- |
-| [Road to 1.0](docs/ROAD_TO_1_0.md) | Performance, fidelity, and enhancement-chip targets |
-| [Roadmap](docs/ROADMAP.md) | Current and completed engineering milestones |
-| [Validation strategy](docs/VALIDATION.md) | Regression and real-hardware testing methodology |
-| [Production / laboratory builds](docs/RELEASE_BUILDS.md) | Download packaging and build separation |
-| [Continuity](https://github.com/ironangelo/sodium64/blob/continuity/docs/CONTINUITY.md) | Ongoing engineering handoff and recent investigations |
-
-Focused pull requests and technical findings are welcome. Include a reproducible test or evidence for behavior or performance claims.
+[Road to 1.0](docs/ROAD_TO_1_0.md) · [Roadmap](docs/ROADMAP.md) · [Validation](docs/VALIDATION.md) · [Continuity](https://github.com/ironangelo/sodium64/blob/continuity/docs/CONTINUITY.md)
 
 ## Credits and license
 
-Sodium64 originated with [Hydr8gon](https://github.com/Hydr8gon) and the [upstream Sodium64 project](https://github.com/Hydr8gon/sodium64); this is an independently developed fork. Original copyright notices and the open-source license are retained. The software is distributed under the GNU GPL, version 3 or later; see [LICENSE](LICENSE).
+Sodium64+ is an independent fork of [Sodium64](https://github.com/Hydr8gon/sodium64), originally created by [Hydr8gon](https://github.com/Hydr8gon). The project retains the original copyright notices and is distributed under the [GNU GPL version 3 or later](LICENSE).
 
 Technical references used by the project include [Fullsnes](https://problemkaputt.de/fullsnes.htm), [Anomie's SNES documentation](https://www.romhacking.net/community/548), [6502 tutorials](http://6502.org/tutorials/), and [bsnes](https://github.com/bsnes-emu/bsnes) for DSP-1 reference behavior.
