@@ -391,7 +391,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/m64p-config-profile"
-          export PROFILE_SNAPSHOT="$GITHUB_WORKSPACE/profile-snapshot.bin"
+          # Keep the debugger filename within 63 bytes regardless of checkout path.
           cat > "$RUNNER_TEMP/profile.expect" <<'EOF'
           set timeout 45
           log_file profile-emulator.log
@@ -407,7 +407,7 @@ jobs:
           after 3000
           send "pause\r"
           expect "(dbg)"
-          send "dumpmem $env(PROFILE_ADDR) $env(PROFILE_SIZE) $env(PROFILE_SNAPSHOT)\r"
+          send "dumpmem $env(PROFILE_ADDR) $env(PROFILE_SIZE) profile-snapshot.bin\r"
           expect "(dbg)"
           send "quit\r"
           expect eof
