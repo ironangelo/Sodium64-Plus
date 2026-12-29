@@ -24,13 +24,13 @@ These are **gameplay measurements on an original NTSC Nintendo 64** with an Expa
 | Donkey Kong Country | Jungle Hijinxs | 2180–2576 | **60.10** | [#107][107] |
 | The Legend of Zelda: A Link to the Past | Outside Link's house in the storm | 4080–4590 | **60.10** | [#107][107] |
 | Super Metroid | Vertical shaft beyond the blue floor hatch | 5930–6230 | **60.00** | [#103][103] |
-| Super Mario Kart | Mario Circuit 1, single-player race | 2580–3000 | **56.84** | [#112][112] |
-| F-Zero | Mute City I race | 1830–2340 | **53.63** | [#112][112] |
-| Pilotwings | Early flight | 3500–3900 | **52.55** | [#112][112] |
+| Super Mario Kart | Mario Circuit 1, single-player race | 2580–3000 | **58.04** | [#113][113] |
+| F-Zero | Mute City I race | 1830–2340 | **53.77** | [#113][113] |
+| Pilotwings | Early flight | 3500–3900 | **54.56** | [#113][113] |
 
 [103]: https://github.com/ironangelo/Sodium64-Plus/pull/103
 [107]: https://github.com/ironangelo/Sodium64-Plus/pull/107
-[112]: https://github.com/ironangelo/Sodium64-Plus/pull/112
+[113]: https://github.com/ironangelo/Sodium64-Plus/pull/113
 
 These averages cover specific scenes. They can hide brief slowdowns or repeated frames. *Super Metroid* rounds from 59.995 FPS, with 299 new images presented over 300 refreshes. *Pilotwings* averaged 47.61 FPS over a longer flight on #106.
 
