@@ -24,15 +24,15 @@ These are **gameplay measurements on an original NTSC Nintendo 64** with an Expa
 | Donkey Kong Country | Jungle Hijinxs | Not measured / Not measured | **60.10** | [#107][107] |
 | The Legend of Zelda: A Link to the Past | Leaving Link's house into the storm | Not measured / Not measured | **60.10** | [#107][107] |
 | Super Metroid | Vertical shaft beyond the blue floor hatch | 100% (4 frames) / Not measured | **60.00** | [#103][103] |
-| Super Mario Kart | Mario Circuit 1, single-player race | Not measured / Not measured | **58.43** | [#114][114] |
-| F-Zero | Mute City I race | Not measured / Not measured | **54.42** | [#114][114] |
-| Pilotwings | Early flight | Not measured / Not measured | **56.63** | [#114][114] |
+| Super Mario Kart | Mario Circuit 1, single-player race | 100% (4 frames) / Not measured | **59.44** | [#115][115] |
+| F-Zero | Mute City I race | 96.87% (1 frame) / Not measured | **54.96** | [#115][115] |
+| Pilotwings | Early flight | Not measured / Not measured | **58.13** | [#115][115] |
 
 [103]: https://github.com/ironangelo/Sodium64-Plus/pull/103
 [107]: https://github.com/ironangelo/Sodium64-Plus/pull/107
-[114]: https://github.com/ironangelo/Sodium64-Plus/pull/114
+[115]: https://github.com/ironangelo/Sodium64-Plus/pull/115
 
-**Accuracy is sampled within the timed route.** Visual accuracy counts exact color matches across the full SNES picture. *Super Metroid* matched all 229,376 pixels in four frames at the start of the shaft. Other routes lack a verified match in game state, inputs or timing. *F-Zero* follows a different racing line.
+**Visual scores cover only the frames counted in the table.** They measure exact color matches across the full SNES picture. Kart needed a different menu input to start the same single-player race. The F-Zero sample comes before the first turn, where the racing lines diverge. Other unscored routes lack a matching game state or camera position.
 
 Audio accuracy requires a synchronized SNES recording. We checked digital samples and DSP state across Sodium64+ builds. An independent audio comparison is still pending.
 

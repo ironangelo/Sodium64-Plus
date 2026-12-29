@@ -2,7 +2,7 @@
 
 [Back to Sodium64+](../README.md) · [Validation methods](VALIDATION.md) · [Roadmap](ROADMAP.md)
 
-This archive preserves measurements and development history through [#114](https://github.com/ironangelo/Sodium64-Plus/pull/114). The [gameplay table](../README.md#tested-games-and-performance) identifies the build for each result.
+This archive preserves measurements and development history through [#115](https://github.com/ironangelo/Sodium64-Plus/pull/115). The [gameplay table](../README.md#tested-games-and-performance) identifies the build for each result.
 
 ## Tested games and performance
 
@@ -17,7 +17,7 @@ Each timing run uses a fixed sequence of controller buttons and durations. Frame
 | A Link to the Past | 4080–4590 | Walk right and down, leaving the house for the storm. At 4550 the reference is still inside. The timed interval includes the exit. |
 | Super Metroid | 5930–6230 | Climb the shaft beyond the blue hatch. Four aligned frames matched, as detailed below. |
 | Super Mario Kart | 2580–3000 | Accelerate, steer and straighten on Mario Circuit 1. The single-player reference needs a different menu input before the race. |
-| F-Zero | 1830–2340 | Race on Mute City I. The vehicle follows a different line from the reference. |
+| F-Zero | 1830–2340 | Race on Mute City I. The opening sample is aligned by the race clock. The racing lines diverge at the turn. |
 | Pilotwings | 3500–3900 | Accelerate and bank during the first flight. Flight phase is unverified. The later capture at 4500 lies outside this interval. |
 
 <details>
@@ -73,9 +73,31 @@ Pilotwings
 
 **Visual method.** Compare the 256 × 224 active pixels in RGB555, including the HUD, with no masks. The percentage counts exact pixel matches over the sampled frames. On #103, Super Metroid used the same starting save and effective inputs. N64 frames 5930–5933 correspond to Snes9x frames 5932–5935 at the established two-frame offset. All 229,376 pixels matched. The remaining part of the climb has no accuracy score.
 
-On #114, Kart frames 2580 and 2998–3000 matched the one-player SNES reference at a fixed one-frame offset. The SNES input script omits a five-frame menu press at frame 792 because the unmodified sequence selects two players. This comparison is excluded from the accuracy column.
+On #114, we originally excluded the Kart samples because a menu input differed. On #115, we checked the four captures again against Snes9x. The reference omits the five-frame button press at frame 792 that would select two players. Both runs then use the same controls in the single-player 50cc race. The camera, race clock, positions and lower map agree at the established one-frame offset. N64 frames 2580 and 2998–3000 match reference frames 2579 and 2997–2999 at all 229,376 pixels. This measures the race images only.
+
+For F-Zero, an earlier test established a five-frame offset by the Grand Prix clock. Frame 1830 on #115 corresponds to Snes9x frame 1835 before the first turn. The race clock, speed and road ahead agree. Across all 57,344 pixels, 55,549 match and 1,795 differ (96.87% agreement). At frames 2338–2340, matching the race clock no longer aligns the vehicles. We exclude those frames from the score and leave the trajectory difference open.
+
+The other routes have partial comparisons. Mario's timer and score disagree within the level. Donkey Kong's camera and lives display differ. At frame 4080 Link is standing in one capture and still in bed in the other. In Pilotwings, the altimeters read 299 and 300 feet at frame 3500, then 240 and 245 at 3900. These samples cannot isolate rendering differences.
 
 **Audio method.** The current N64 test exports a circular buffer of 2,048 stereo PCM sample pairs, the write position, active voices and 128 DSP registers. An independent percentage requires matching the SNES sample clock, starting state, channel order and sample phase before comparing digital samples. The available reference captures lack that synchronized stream. No percentage is inferred from agreement between Sodium64+ builds.
+
+### Mode 7 gameplay on [#115](https://github.com/ironangelo/Sodium64-Plus/pull/115)
+
+Shorter SPC700 instruction sequences share common operations while keeping the same guest clocks. The CPU handles DSP-1 port reads with fewer instructions. The RSP distributes Mode 7 map and character data across cache slots to reduce repeat transfers.
+
+We ran #114, #115, #115, #114 on an NTSC Nintendo 64 for each route above. Each rate divides the combined frame count by the elapsed time of both runs. Savings use unrounded times. Repeats are averages per run. The last column gives the most video refreshes needed for 60 consecutive frame intervals in either run.
+
+| Gameplay route | #114 FPS | #115 FPS | Saved per frame | Repeats | Slowest window |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mario Circuit 1 | 58.46 | 59.44 | 0.281 ms | 11 → 4 | 65 → 62 |
+| Mute City I | 54.42 | 54.96 | 0.180 ms | 52 → 46 | 69 → 68 |
+| Pilotwings early flight | 56.63 | 58.13 | 0.457 ms | 23.5 → 13 | 65 → 64 |
+
+All three routes still had repeated refreshes with frame skipping disabled. The SPC700 ran at full clock with the DSP active. Separate checks across eight routes matched all 41 full 280 × 240 N64 images and the sampled controller states against #114. At the six timing boundaries, 8,192 bytes of digital audio, buffer positions, active voices and all 128 DSP registers matched per sample. These regression checks do not measure analog output or input latency.
+
+Ares showed differences between builds at 24 pixels in Kart frame 2998 and 15 in F-Zero frame 2339. The corresponding N64 captures matched #114 at every pixel. The independent reference limitations above still apply.
+
+**Progress since #108.** Comparing the archived #108 runs directly with #115 on the same inputs and intervals gives gains of 9.81 FPS in Kart, 5.65 in F-Zero and 11.89 in Pilotwings. These measurements come from different sessions. The slowest windows went from 76 to 62, 75 to 68 and 81 to 64 refreshes, respectively. The 41 images and six PCM checkpoints also matched those earlier controls.
 
 ### Mode 7 gameplay on [#114](https://github.com/ironangelo/Sodium64-Plus/pull/114)
 
