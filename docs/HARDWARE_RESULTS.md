@@ -2,11 +2,100 @@
 
 [Back to Sodium64+](../README.md) · [Validation methods](VALIDATION.md) · [Roadmap](ROADMAP.md)
 
-This archive preserves the measurements and change history published through [#113](https://github.com/ironangelo/Sodium64-Plus/pull/113). Each result belongs to the specific revision, route and test described. The Mode 7 race and short flight timings in the first table are from #113. The other timings come from the earlier builds listed in the [gameplay table](../README.md#tested-games-and-performance).
+This archive preserves measurements and development history through [#114](https://github.com/ironangelo/Sodium64-Plus/pull/114). The [gameplay table](../README.md#tested-games-and-performance) identifies the build for each result.
 
 ## Tested games and performance
 
-The latest snapshot below is from **original N64 hardware**, not a desktop emulator. These are specific gameplay or visual-regression routes, **not whole-game compatibility ratings**.
+### Gameplay routes and independent accuracy checks
+
+Each timing run uses a fixed sequence of controller buttons and durations. Frame numbers below identify the boundaries of the timing interval. Image and audio captures run separately with the same gameplay inputs. A score requires an independent SNES reference at the same game state and presentation phase. Matching frame numbers alone cannot establish that.
+
+| Game | N64 frame range | Controller route and comparison limits |
+| --- | ---: | --- |
+| Super Mario World | 3280–3735 | Run right and jump in Yoshi's Island 2. At 3280 the reference still shows the map. The title circle test covers a different scene. |
+| Donkey Kong Country | 2180–2576 | Run right and jump in Jungle Hijinxs. Camera and movement alignment remain unverified. Intro checks cover a different scene. |
+| A Link to the Past | 4080–4590 | Walk right and down, leaving the house for the storm. At 4550 the reference is still inside. The timed interval includes the exit. |
+| Super Metroid | 5930–6230 | Climb the shaft beyond the blue hatch. Four aligned frames matched, as detailed below. |
+| Super Mario Kart | 2580–3000 | Accelerate, steer and straighten on Mario Circuit 1. The single-player reference needs a different menu input before the race. |
+| F-Zero | 1830–2340 | Race on Mute City I. The vehicle follows a different line from the reference. |
+| Pilotwings | 3500–3900 | Accelerate and bank during the first flight. Flight phase is unverified. The later capture at 4500 lies outside this interval. |
+
+<details>
+<summary>N64 controller sequences for the timed routes</summary>
+
+Each entry gives the completed render count, the SNES button mask in hexadecimal and the hold duration in guest frames, separated by slashes. Gaps use neutral input. The lists stop at the last command issued before the end of the timing window. A hold can extend beyond that window. Super Metroid starts from a prepared test save. The sequences describe the N64 runs and require the corresponding game revision and starting state.
+
+~~~text
+Super Mario World
+480/1000/8  660/1000/8  840/1000/8  2820/0100/50  2990/8000/10
+3280/0100/15  3295/8100/33  3328/0100/22  3350/8100/33  3383/0100/22
+3405/8100/33  3438/0100/22  3460/8100/33  3493/0100/22  3515/8100/33
+3548/0100/22  3570/8100/33  3603/0100/22  3625/8100/33  3658/0100/22
+3680/8100/33  3713/0100/22
+
+Donkey Kong Country
+720/1000/10  960/1000/10  1200/1000/10  1440/1000/10  1680/1000/10
+1920/1000/10  2180/0100/25  2205/8100/32  2237/0100/21  2258/8100/32
+2290/0100/21  2311/8100/32  2343/0100/21  2364/8100/32  2396/0100/21
+2417/8100/32  2449/0100/21  2470/8100/32  2502/0100/21  2523/8100/32
+2555/0100/21
+
+A Link to the Past
+960/1000/10  1180/1000/10  1440/8000/10  1570/1000/10  1660/1000/10
+2120/0080/12  2240/0080/12  2360/0080/12  2480/0080/12  2600/0080/12
+2720/0080/12  2840/0080/12  2960/0080/12  3080/0080/12  3200/0080/12
+3320/0080/12  3440/0080/12  3560/0080/12  3680/0080/12  3800/0080/12
+3920/0080/12  4100/0100/20  4180/0400/245
+
+Super Metroid
+1/0000/1  2400/1000/4  2520/1000/4  2640/1000/4  2850/1000/4
+3200/0080/4  3500/8240/400  3900/8240/400  4300/8240/120  4420/82C0/100
+4520/8240/200  4720/0100/45  4790/0100/28  4880/0100/28  4980/0100/24
+5080/0200/33  5180/0200/30  5290/0100/28  5400/0100/24  5510/0100/15
+5610/0200/37  5660/0080/16  5676/0440/100
+
+Super Mario Kart
+720/1000/6  792/0800/5  840/1000/6  960/1000/6  1080/1000/6
+1200/1000/6  1320/1000/6  1440/1000/6  1560/1000/6  1920/1000/6
+2040/1000/6  2575/8000/153  2728/8200/38  2766/8000/594
+
+F-Zero
+600/1000/4  780/1000/4  960/1000/4  1140/1000/4  1320/1000/4
+1490/8000/730  2220/8100/22  2242/8000/608
+
+Pilotwings
+1000/1000/1  1500/1000/1  2100/1000/1  2200/0080/1  2400/1000/1
+2500/0080/1  2700/1000/1  2800/0080/1  3000/1000/1  3100/0080/1
+3300/1000/1  3700/0080/100  3800/0180/60  3860/0080/140
+~~~
+
+</details>
+
+**Visual method.** Compare the 256 × 224 active pixels in RGB555, including the HUD, with no masks. The percentage counts exact pixel matches over the sampled frames. On #103, Super Metroid used the same starting save and effective inputs. N64 frames 5930–5933 correspond to Snes9x frames 5932–5935 at the established two-frame offset. All 229,376 pixels matched. The remaining part of the climb has no accuracy score.
+
+On #114, Kart frames 2580 and 2998–3000 matched the one-player SNES reference at a fixed one-frame offset. The SNES input script omits a five-frame menu press at frame 792 because the unmodified sequence selects two players. This comparison is excluded from the accuracy column.
+
+**Audio method.** The current N64 test exports a circular buffer of 2,048 stereo PCM sample pairs, the write position, active voices and 128 DSP registers. An independent percentage requires matching the SNES sample clock, starting state, channel order and sample phase before comparing digital samples. The available reference captures lack that synchronized stream. No percentage is inferred from agreement between Sodium64+ builds.
+
+### Mode 7 gameplay on [#114](https://github.com/ironangelo/Sodium64-Plus/pull/114)
+
+The RSP keeps ten Mode 7 character tiles in the same storage that previously held eight. The CPU schedules register accesses to avoid stalls. Generated SPC700 code takes a shorter path only for reads proven to target ordinary RAM. Moving a CPU routine reduces instruction cache conflicts with Mode 7 matrix writes.
+
+On an NTSC Nintendo 64 we ran #113, #114, #114, #113 for each route. Rates use total frames divided by total time across each pair. The controls below are fresh measurements. Changes use unrounded times. Repeats are averages per run. The slowest window counts refreshes over 60 consecutive frame intervals.
+
+| Gameplay route | #113 FPS | #114 FPS | Saved per frame | Repeats | Slowest window |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mario Circuit 1 | 58.02 | 58.43 | 0.121 ms | 15 → 11.5 | 65 → 65 |
+| Mute City I | 53.77 | 54.42 | 0.220 ms | 59 → 52 | 70 → 69 |
+| Pilotwings early flight | 54.55 | 56.63 | 0.673 ms | 39 → 23.5 | 68 → 65 |
+
+- All three routes still repeat some refreshes. Every guest frame was rendered with full SPC700 timing and the DSP enabled.
+- Across eight routes, all 41 N64 images matched the #113 controls across the full 280 × 240 export. Controller states matched at the sampled boundaries. Six pairs of audio captures matched for all 8,192 PCM bytes per capture, write position, enabled voices and DSP registers. These checks do not measure analog output or physical input latency.
+- Ares differed between builds at 16 pixels in F-Zero frame 2339 and 130 in frame 2340. All 146 locations matched the SNES reference on the N64. The full active images still differ by 13,586–13,980 pixels in frames 2338–2340 as the trajectory diverges.
+
+### Historical snapshot through #113
+
+The following archive pairs timing results with separate visual tests, often in other scenes. Those percentages apply only to the named visual tests.
 
 | Game | Latest measured FPS | Sampled visual accuracy | Specific native hardware route / frame window |
 | --- | ---: | --- | --- |

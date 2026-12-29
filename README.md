@@ -18,23 +18,27 @@ Sodium64+ uses one set of emulation rules for every game. There are no quality p
 
 These are **gameplay measurements on an original NTSC Nintendo 64** with an Expansion Pak and SummerCart64. Each route uses a reproducible sequence of controller inputs. The table reports rendered frames per second during the indicated part of play, with **frame skip off and full-rate audio**.
 
-| Game | Gameplay route | Frame range | FPS | Build |
-| --- | --- | ---: | ---: | --- |
-| Super Mario World | Yoshi's Island 2, running and jumping | 3280–3735 | **60.06** | [#107][107] |
-| Donkey Kong Country | Jungle Hijinxs | 2180–2576 | **60.10** | [#107][107] |
-| The Legend of Zelda: A Link to the Past | Outside Link's house in the storm | 4080–4590 | **60.10** | [#107][107] |
-| Super Metroid | Vertical shaft beyond the blue floor hatch | 5930–6230 | **60.00** | [#103][103] |
-| Super Mario Kart | Mario Circuit 1, single-player race | 2580–3000 | **58.04** | [#113][113] |
-| F-Zero | Mute City I race | 1830–2340 | **53.77** | [#113][113] |
-| Pilotwings | Early flight | 3500–3900 | **54.56** | [#113][113] |
+| Game | Gameplay route | Visual / Audio accuracy | FPS | Build |
+| --- | --- | --- | ---: | --- |
+| Super Mario World | Yoshi's Island 2, running and jumping | Not measured / Not measured | **60.06** | [#107][107] |
+| Donkey Kong Country | Jungle Hijinxs | Not measured / Not measured | **60.10** | [#107][107] |
+| The Legend of Zelda: A Link to the Past | Leaving Link's house into the storm | Not measured / Not measured | **60.10** | [#107][107] |
+| Super Metroid | Vertical shaft beyond the blue floor hatch | 100% (4 frames) / Not measured | **60.00** | [#103][103] |
+| Super Mario Kart | Mario Circuit 1, single-player race | Not measured / Not measured | **58.43** | [#114][114] |
+| F-Zero | Mute City I race | Not measured / Not measured | **54.42** | [#114][114] |
+| Pilotwings | Early flight | Not measured / Not measured | **56.63** | [#114][114] |
 
 [103]: https://github.com/ironangelo/Sodium64-Plus/pull/103
 [107]: https://github.com/ironangelo/Sodium64-Plus/pull/107
-[113]: https://github.com/ironangelo/Sodium64-Plus/pull/113
+[114]: https://github.com/ironangelo/Sodium64-Plus/pull/114
+
+**Accuracy is sampled within the timed route.** Visual accuracy counts exact color matches across the full SNES picture. *Super Metroid* matched all 229,376 pixels in four frames at the start of the shaft. Other routes lack a verified match in game state, inputs or timing. *F-Zero* follows a different racing line.
+
+Audio accuracy requires a synchronized SNES recording. We checked digital samples and DSP state across Sodium64+ builds. An independent audio comparison is still pending.
 
 These averages cover specific scenes. They can hide brief slowdowns or repeated frames. *Super Metroid* rounds from 59.995 FPS, with 299 new images presented over 300 refreshes. *Pilotwings* averaged 47.61 FPS over a longer flight on #106.
 
-**Visual checks run separately.** For example, four frames from the repaired *Super Metroid* shaft matched the SNES reference emulator pixel for pixel. The *Super Mario World* opening circle is a separate test from the level timed above. See [hardware results, visual comparisons and development history](docs/HARDWARE_RESULTS.md) for the individual tests and their limits.
+See [frame ranges, input sequences, comparisons and limitations](docs/HARDWARE_RESULTS.md#tested-games-and-performance).
 
 ## Getting started
 
