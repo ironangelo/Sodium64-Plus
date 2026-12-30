@@ -159,7 +159,13 @@ m7_row_changed:
 // The cache is valid for the same run, all source parameters, and no writes
 // in the 32 KiB occupied by interleaved Mode 7 map and character data.
 m7_prepare:
+    // A release is valid for exactly one handoff, successful or not.
+    lw t0, m7_released
     sw zero, DMEM(AFFINE_COUNT)
+    beqz t0, 1f
+    nop
+    sw zero, m7_released
+1:
     lw t0, m7_span
     beqz t0, m7_nomap
     andi t1, t0, 0xffff
@@ -180,6 +186,7 @@ m7_save:
     sd t8, 128(t3)
     sd t9, 136(t3)
     sd ra, 0(t3)
+    move ra, v1 // Clip extent, live only during the pre-HALT pass.
     sd t4, 8(t3)
     sd t5, 16(t3)
     sd t6, 24(t3)
@@ -196,6 +203,7 @@ m7_save:
     mfhi v0
     mflo v1
     sd v0, 112(t3)
+    bltz t0, m7_stage_enter
     sd v1, 120(t3)
 
     // HALT retires the SP, not the RDP. PIPE_BUSY and TMEM_BUSY
@@ -522,6 +530,129 @@ m7_advance:
     nop
     b m7_done
     nop
+m7_stage_ready:
+    // The CPU has precomputed all headers. Offer the tail of a single
+    // wrapped interval only while SP still owns the previous frame.
+    // -1 - 4*k records k complete CPU rows. At least 12 rows remain
+    // for the original SP prefix, which still starts at the same byte.
+    bnez s8, m7_finish_stage
+    li s3, -1
+    subu t0, s1, s0
+    sltiu t1, t0, 32
+    bnez t1, m7_finish_stage
+    nop
+    // Only a successful DP retirement in the preceding submission
+    // releases the alternate CI8 tail. No speculation on a stale slot.
+    ld t1, m7_saved+16
+    lw t2, m7_released
+    ori t1, t1, 8
+    bne t1, t2, m7_finish_stage
+    sll t0, t0, 8
+    addiu s4, s6, 0x2000
+    addu s4, s4, t0
+    la s5, vram
+    li s2, 20
+m7_share_row:
+    lw t0, 0xa4040010
+    andi t0, t0, 1
+    bnez t0, m7_finish_stage
+    nop
+    // Read the very same packed headers as the SP. Each endpoint has
+    // already passed the signed 16.16 guard. Keep all eight fractional
+    // bits below an integer pixel, dropping only the constant zero byte.
+    ld t0, -16(s7)
+    lw t1, -8(s7)
+    addiu s7, s7, -16
+    dsrl32 t2, t0, 8
+    srl t3, t0, 8
+    sra t5, t1, 16
+    sll t7, t1, 16
+    sra t7, t7, 16
+    move s8, s4
+    addiu s4, s4, -256
+    bnez t5, m7_share_general
+    move s0, s4
+    // X fixed. Hoist both X contributions out of the texel loop.
+    srl t6, t2, 10
+    andi t6, t6, 254
+    addu t6, s5, t6
+    srl t8, t2, 7
+    andi t8, t8, 14
+    addu t8, s5, t8
+m7_share_vertical:
+    .rept 4
+    srl t0, t3, 3
+    andi t0, t0, 0x7f00
+    addu t0, t0, t6
+    lbu t1, 1(t0)
+    srl t0, t3, 4
+    andi t0, t0, 0x70
+    sll t1, t1, 7
+    addu t1, t1, t8
+    addu t1, t1, t0
+    lbu t1, 0(t1)
+    addu t3, t3, t7
+    sll v0, v0, 8
+    or v0, v0, t1
+    .endr
+    addiu s0, s0, 4
+    bne s0, s8, m7_share_vertical
+    sw v0, -4(s0)
+    b m7_share_next
+    nop
+m7_share_general:
+    .rept 4
+    srl t0, t3, 3
+    srl t1, t2, 10
+    andi t0, t0, 0x7f00
+    andi t1, t1, 254
+    or t0, t0, t1
+    addu t0, t0, s5
+    lbu t1, 1(t0)
+    srl t6, t2, 7
+    srl t8, t3, 4
+    andi t6, t6, 14
+    andi t8, t8, 0x70
+    sll t1, t1, 7
+    or t6, t6, t8
+    addu t1, t1, s5
+    addu t1, t1, t6
+    lbu t1, 0(t1)
+    addu t2, t2, t5
+    addu t3, t3, t7
+    sll v0, v0, 8
+    or v0, v0, t1
+    .endr
+    addiu s0, s0, 4
+    bne s0, s8, m7_share_general
+    sw v0, -4(s0)
+m7_share_next:
+    addiu s2, s2, -1
+    bnez s2, m7_share_row
+    addiu s3, s3, -4
+m7_finish_stage:
+    sw s3, m7_phase
+    b m7_cleanup
+    nop
+m7_stage_enter:
+    sd a1, m7_pre_io
+    sd a2, m7_pre_io+8
+    // No DMEM, SP or RDP access. The CPU owns the just completed
+    // queue, while the RSP can only read the other queue's headers.
+    // Do not consume the affine interval before normal publication.
+    sw t0, m7_phase
+    lw t0, m7_affine
+    // m7_capture sets increasing bounds in 0..240. Recheck before
+    // any speculative store. No static owner or dual run can enter.
+    andi t1, t0, 0xffff
+    sltiu t3, t1, 241
+    beqz t3, m7_cleanup
+    srl t2, t0, 16
+    sltu t1, t2, t1
+    beqz t1, m7_cleanup
+    nop
+    b m7_check_affine
+    move v1, zero
 m7_cancel:
     sw zero, m7_affine
     sw zero, m7_cached
@@ -545,6 +676,14 @@ m7_done:
     beqz t0, m7_cleanup
     nop
     sw zero, m7_affine
+    // The original HALT and DP retirement checks have passed. If a
+    // short, occupied, static or out-of-range run failed its checks,
+    // avoid redoing partial work. No interval was published early.
+    lw t1, m7_phase
+    addiu t1, t1, -2
+    beqz t1, m7_cleanup
+    nop
+m7_check_affine:
     srl s0, t0, 16
     andi s1, t0, 0xffff
     subu t1, s1, s0
@@ -630,6 +769,9 @@ m7_done:
 m7_dynamic:
     move v1, zero
 m7_project_line:
+    lw v0, m7_phase
+    bgtz v0, m7_projected
+    nop
     beqz s8, 1f
     move t9, zero
     ori t9, zero, 0xfc00
@@ -640,6 +782,13 @@ m7_project_line:
     nop
 m7_cleanup:
     sync
+    lw t0, m7_phase
+    bgez t0, 1f
+    nop
+    move v1, ra
+    ld a1, m7_pre_io
+    ld a2, m7_pre_io+8
+1:
     la t3, m7_saved
     ld t8, 128(t3)
     ld t9, 136(t3)
@@ -661,7 +810,19 @@ m7_cleanup:
     ld t2, 120(t3)
     mthi t1
     mtlo t2
+    beqz t0, m7_continue
+    nop
+    bltz t0, m7_stage_exit
+    nop
+    sw zero, m7_phase
     b m7_continue
+    nop
+m7_stage_exit:
+    // All subsequent polls bypass this pass. Always wait before
+    // handing off, independently of success or rejection.
+    subu t0, zero, t0
+    sw t0, m7_phase
+    j rsp_poll_again
     nop
 m7_skip:
     sw zero, m7_cached
@@ -753,6 +914,14 @@ m7_project:
     sd t2, 0(s7)
     bne t4, s1, m7_project
     addiu s7, s7, 16
+    bltz v0, m7_stage_ready
+    nop
+m7_projected:
+    // DP retirement above releases the opposite slot for one subsequent
+    // submission. This frame cannot reference any CI8 data of that slot.
+    ld t1, m7_saved+16
+    xori t1, t1, 12
+    sw t1, m7_released
     beqz v1, 2f
     nop
     sw v1, m7_cached
@@ -772,6 +941,11 @@ m7_project:
     lw t1, 24(t0)
     bnez t1, 1b
     nop
+    // SP renders a contiguous prefix at its original addresses. A tail
+    // produced by the CPU is already visible after the publication sync.
+    lw t1, m7_phase
+    srl t1, t1, 2
+    subu t3, t3, t1
     sw t3, DMEM(AFFINE_COUNT)
     b m7_submit
     addiu s5, s6, 0x2000

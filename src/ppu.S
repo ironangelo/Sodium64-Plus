@@ -74,6 +74,7 @@
 .globl write_m7x
 .globl write_m7y
 .globl write_cgadd
+.globl cgadd, cg_lsb, update_fill
 .globl write_cgdata
 .globl write_w12sel
 .globl write_w34sel
@@ -218,7 +219,12 @@ suffix_submit_end: .word 0
 
 .align 4
 // Retired precision table: preserve the audited data layout.
-suffix_retired_policy_boundary: .space 24
+suffix_retired_policy_boundary:
+// A negative phase is private to the CPU until the final SP poll.
+// Zero idle, two rejected, 1+4*k projected with k CPU-completed rows.
+m7_phase: .word 0
+m7_released: .word 0
+m7_pre_io: .space 16
 
 .align 4
 vram_funcs: .word 0, vram_trans8, vram_trans9, vram_trans10 // VRAM address translation functions
@@ -579,7 +585,7 @@ rsp_wait_retry:
 1:
     bnez t0, 1b
     addiu t0, t0, -1
-    b rsp_wait
+    b rsp_poll_again
     nop
 
 .align 5
@@ -677,7 +683,16 @@ remote_guest_count_done:
     // Every completed guest frame hands off its queue exactly once.
     b submit_sections
     move t0, zero
-    .space 44 // Keep the linked renderer and cache layout.
+    // Only the first miss may prepare work. Keep the original poll
+    // cadence for retries without reentering the producer.
+rsp_poll_again:
+    lw t0, 0xA4040010
+    andi t0, t0, 1
+    beqz t0, rsp_wait_retry
+    xori t6, t5, 4
+    b rsp_retired
+    nop
+    .space 16
 submit_sections:
     jal fold_black_main
     nop
@@ -764,9 +779,9 @@ rsp_wait:
     // Wait until the RSP is finished rendering
     lw t0, 0xA4040010 // SP_STATUS
     andi t0, t0, 0x1 // Halt
-    beqz t0, rsp_wait_retry
+    beqz t0, m7_try_stage
     xori t6, t5, 0x4
-
+rsp_retired:
     // Update the software-rendered UI
     lw a0, DMEM(FRAMEBUFFER)(t6)
     j half_install
@@ -845,7 +860,21 @@ frame_wait:
 frame_submit_end:
     // No discarded-frame entry. Queue ownership is retired in the normal
     // handoff, including a forced-blank submit before the end of VBlank.
-    .space 44
+m7_try_stage:
+    // One ordinary moving run. A static owner, valid history or second
+    // interval takes the original path. m7_span and m7_cached are adjacent.
+    // Use the poll's own temporaries only. Reload the alternate queue
+    // before the spill on a hit, or in the retry branch delay slot.
+    la t0, m7_span
+    ld t6, 0(t0)
+    bnez t6, rsp_wait_retry
+    lw t6, %lo(m7_flip-m7_span)(t0)
+    bnez t6, rsp_wait_retry
+    lw t6, %lo(m7_affine-m7_span)(t0)
+    beqz t6, rsp_wait_retry
+    xori t6, t5, 4
+    j m7_save
+    li t0, -2
 
 .align 5
 vram_trans8: // t0: address, t6: return - t1: output

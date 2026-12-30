@@ -33,6 +33,10 @@ CLIP_OBJ := $(BUILD_DIR)/src/rsp_clip.o
 MEM_OBJ := $(BUILD_DIR)/src/memory.o
 BEFORE_RAM := $(CLIP_OBJ) $(BUILD_DIR)/src/vram_copy.o
 OFILES := $(subst $(MEM_OBJ),$(BEFORE_RAM) $(MEM_OBJ),$(filter-out $(BEFORE_RAM),$(OFILES)))
+# Keep the word read path out of the direct-mapped I-cache lines used
+# by the load instructions that call it. Place it after the DMA helpers.
+DSP1_PAIR_OBJ := $(BUILD_DIR)/src/zzz_dsp1_read_pair.o
+OFILES := $(filter-out $(DSP1_PAIR_OBJ),$(OFILES)) $(DSP1_PAIR_OBJ)
 ifeq ($(REMOTE),1)
 OFILES += $(BUILD_DIR)/src/remote_control_c.o
 endif

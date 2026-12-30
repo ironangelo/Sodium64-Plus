@@ -538,8 +538,18 @@ not_8:
     b check_bcd
     addiu s6, s6, %lo(opcodes_r8)
 
-    // Retain the existing entry points and instruction cache lines.
-    .space 28
+    // Use exactly the original 28-byte unreachable gap. All existing
+    // code/data owners retain their addresses in each build variant.
+.globl dp_poll_threshold_setup
+dp_poll_threshold_setup:
+    slti t1, s3, RAM_CYCLE
+    bnez t1, 1f
+    li t2, RAM_CYCLE + 1
+    addiu t2, s3, 1
+1:
+    subu t2, t2, t3
+    j dp_poll_pair
+    addiu t2, t2, -2 * RAM_CYCLE
 not_r8:
     andi t0, s4, 0x20
     beqz t0, not_a8

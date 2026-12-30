@@ -307,8 +307,12 @@ dsp_loop_dir_wrap:
     andi t0, t0, 0xFFFF
     b decode_samples
     nop
-    // Preserve the original decoder/cache placement. Never execute padding.
-    .space 12
+    // Cold range 13-15 normalization uses the existing unreachable space.
+    // t3 contains the four sign bits, mapping each nibble to 0 or -8.
+brr_range_invalid:
+    move s0, t3
+    b brr_range_ready
+    li t1, 8
 
 decode_samples:
     // Get the address of the voice's sample buffer
@@ -339,25 +343,33 @@ dsp_brr_second_wrap:
     lbu s0, %lo(apu_ram)(s0)
     sll t3, t3, 8
     or s0, s0, t3
-    // Invalid ranges13-15 decode as0/-2048. Transform all four nybbles to
-    // 0/-8 once, then use range9 in the existing sample loop.
-    sltiu t3, t1, 13
+    // Valid ranges 1-12 use Shift-1 directly because the final divide
+    // is exact. Range 0 divides all four signed nibbles by two with
+    // arithmetic floor once, using the preserved sign bits per nibble.
+    // Ranges 13-15 still decode to 0/-2048 via the cold sign-mask helper.
+    addiu t1, t1, -1
+    sltiu t3, t1, 12
     // Keep the last destination as the loop limit for all four samples.
     .set push
     .set noat
-    bnez t3, brr_range_ready
+    beqz t3, brr_range_slow
     move $1, v1
     .set pop
-    andi s0, s0, 0x8888
-    li t1, 9
 brr_range_ready:
 brr_group_dispatch:
     // The same two packed bytes are already sampled. Dispatch once for the
     // existing four-sample chunk, retaining its exact guest read phase.
+    // Common valid ranges do not fetch the previously unused cache line.
     jr t9
     sll s0, s0, 16
-    // Keep all filter entry PCs fixed (run-time branch above skips this).
-    .space 24
+brr_range_slow:
+    bgez t1, brr_range_invalid
+    andi t3, s0, 0x8888
+    srl s0, s0, 1
+    andi s0, s0, 0x7777
+    or s0, s0, t3
+    b brr_range_ready
+    move t1, zero
 
     // s1/t9 retain half-scaled history or its filter term. s0 owns the packed
     // nibbles. These are already decoder scratch. t2, t4/t5, t6/t8, HI/LO,
@@ -387,7 +399,6 @@ brr_group_dispatch:
     sra t0, s0, 28
     sll s0, s0, 4
     sll t0, t0, t1
-    sra t0, t0, 1
 .if \kind == 1
     addu t0, t0, s1
     subu t7, zero, s1
@@ -423,7 +434,7 @@ brr_group_dispatch:
     // Signed 15-bit history plus raw BRR is inside signed 16-bit:
     // [-16384-15360,14336+15359]. Only signed 15-bit wrap is needed.
     sll t7, t0, 17
-    sra t0, t7, 17
+    sra s1, t7, 17
 .else
     // Filters 2/3 can exceed signed16 and must saturate before signed15 wrap.
     sll t3, t0, 16
@@ -433,11 +444,14 @@ brr_group_dispatch:
     sra t7, t0, 31
     nor t7, t7, zero
 .Lbrr_group_clamped\@:
-    sra t0, t7, 17
+    sra s1, t7, 17
 .endif
-    sh t0, 0(v1)
 .if \kind >= 1
-    move s1, t0
+    // Store the wrapped sample directly to the register that owns the
+    // next sample's history. t0 is replaced at loop entry / mix_sample.
+    sh s1, 0(v1)
+.else
+    sh t0, 0(v1)
 .endif
     .set push
     .set noat
@@ -449,9 +463,11 @@ brr_group_dispatch:
     .space 4
     // Unreachable padding preserves all fixed filter and following PCs.
 .if \kind == 0
-    .space 28
+    .space 32
 .elseif \kind == 1
-    .space 20
+    .space 28
+.else
+    .space 8
 .endif
 .endm
 

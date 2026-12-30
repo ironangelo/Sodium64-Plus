@@ -532,16 +532,25 @@ dp_poll_flags:
     move s0, t1
     andi s4, s4, 0xFF7F // Z already set, clear N
     move a0, zero
-dp_poll_pair:
+    // A complete first pair was proved above. Its cost and the
+    // scheduler deadlines are constant throughout the zero WRAM poll.
+    j dp_poll_threshold_setup
     addu s5, s5, t3
-    addu t2, s5, t3
-    addiu t2, t2, 2 * RAM_CYCLE
-    ble t2, s3, cpu_execute
-    slti t1, t2, RAM_CYCLE + 1
+.globl dp_poll_pair
+dp_poll_pair:
+    slt t1, s5, t2
     beqz t1, dp_poll_pair
-    nop
+    addu s5, s5, t3
+    // The delay slot debited one extra pair at the exit. Undo it and
+    // reproduce every scratch value of the original two-deadline loop.
+    addiu t2, s5, 2 * RAM_CYCLE
+    subu s5, s5, t3
+    .set push
+    .set noat
+    slt $1, s3, t2 // Original BLE pseudo-instruction result.
+    .set pop
     j cpu_execute
-    nop
+    slti t1, t2, RAM_CYCLE + 1
 .popsection
 
 .align 5

@@ -132,12 +132,19 @@ clear_tags:
     sw t0, 0xab8
     li t0, 0x2e303234
     sw t0, 0xabc
-    .org 0x108
+    // Each handed header arena starts on a 32-byte boundary.
+    // Cache adjacent 16-byte headers in A00..A1F: the second row
+    // reuses the upper half. A final odd row may read one extra
+    // unused header within the reserved 8 KiB producer arena.
+    .org 0x100
 line:
-    li a0, 0xa10
+    andi t0, s2, 16
+    bnez t0, header_ready
+    ori a0, t0, 0xa00
     move a1, s2
     .word 0x0c0007d1 // jal dma_read
-    li a2, 15
+    li a2, 31
+header_ready:
     lqv $v16, 0, 0, a0
     addiu s2, s2, 16
     li gp, -256
