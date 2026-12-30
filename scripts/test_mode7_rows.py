@@ -265,7 +265,9 @@ def affine_rows(cpu, s, latch):
             assert not cpu.read(s['m7_cached'])
         assert cpu.blob(base, len(sections)) == expected
         # Reject writes to palette events, the other queue, CI8 or reused headers.
+        assert cpu.read(s['m7_released']) == (slot ^ 12 if result == 'render' else 0)
         allowed = [(s['m7_cached'], 4), (s['m7_saved'], 144), (s['m7_affine'], 4),
+                   (s['m7_released'], 4),
                    (base + 64, 6 if commands else 0),
                    (event + 0x2000, len(commands)),
                    (event + 0x6000, 0 if result == 'reuse' else 16 * len(rows))]
@@ -388,6 +390,37 @@ def projection_cache(words):
         rows_end = queue + 0x8000 + 240 * 256
         assert rows_end == queue + 0x17000
         assert rows_end + 0x720 + 0x320 == rows_end + 0xa40 <= limit
+    # Pair adjacent affine headers inside the saved/restored DMEM scratch.
+    # The line entry moved back by two previously unused instructions; its
+    # exact branch delay, DMA extent, load and loop remain audited.
+    at(0x100, 0x32480010, 0x15000004, 0x35040a00, 0x02402825,
+       0x0c0007d1, 0x2406001f, 0xc8902000, 0x26520010)
+    at(0x2d0, 0x2631ffff, 0x1620ff8a, 0x26730100)
+    assert 0x104 + 4 + 4 * signed(words[0x104 // 4], 16) == 0x118
+    assert 0x2d4 + 4 + 4 * signed(words[0x2d4 // 4], 16) == 0x100
+    # Both halves are free: map cache ends at A00 and the next vector
+    # scratch begins at A20. Existing character banks remain disjoint.
+    assert 0x600 + 0x400 == 0xa00
+    assert 0xa00 + 32 == 0xa20
+    assert 0x440 <= 0xa00 < 0xa20 <= 0xe80
+    for queue in (0xbf000, 0xd7000):
+        begin, end = queue + 0x6000, queue + 0x8000
+        assert begin % 32 == 0
+        # Any single or packed dual run publishes a contiguous count of
+        # at most 240 rows; the last odd pair reads one unused header.
+        for count in range(1, 241):
+            dma = []
+            for row in range(count):
+                ptr = begin + row * 16
+                half = ptr & 16
+                if not half:
+                    dma.append(ptr)
+                    assert ptr % 32 == 0 and ptr + 32 <= end
+                assert dma[-1] + half == ptr
+                assert 0xa00 + half + 16 <= 0xa20
+            assert len(dma) == (count + 1) // 2
+            assert dma[-1] + 32 - (begin + count * 16) == (count & 1) * 16
+
     # Clear map tags to zero and character tags to FFFF.
     at(0x050, 0x4a0e73ac, 0x24090ae0, 0x240a0b60, 0x4a0e736b,
        0xe92d2078, 0x25290010, 0x152afffd, 0xe92e207f,

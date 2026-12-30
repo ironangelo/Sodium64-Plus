@@ -110,6 +110,12 @@ jobs:
       - name: Verify immutable frame delivery and layer order
         run: python3 scripts/test_fixed_render_policy.py build/sodium64.elf
 
+      - name: Verify CPU poll deadlines, VBlank palette writes and Mode 7 handoff
+        run: |
+          python3 scripts/test_cpu_dp_poll.py build/sodium64.elf
+          python3 scripts/test_vblank_cgram_dma.py build/sodium64.elf
+          python3 scripts/test_mode7_handoff.py build/sodium64.elf
+
       - name: Verify Mode 7 row sampling, reuse and RSP submission
         run: python3 scripts/test_mode7_rows.py build/sodium64.elf build/src/rsp_mode7.elf
 

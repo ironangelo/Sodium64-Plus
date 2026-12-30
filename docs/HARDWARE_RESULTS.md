@@ -2,7 +2,7 @@
 
 [Back to Sodium64+](../README.md) · [Validation methods](VALIDATION.md) · [Roadmap](ROADMAP.md)
 
-This archive preserves measurements and development history through [M5](#mode-7-gameplay-on-m5). The [gameplay table](../README.md#tested-games-and-performance) identifies the build for each result.
+This archive preserves measurements and development history through the [shared Mode 7 renderer](#sharing-mode-7-rows-between-cpu-and-rsp). The [gameplay table](../README.md#tested-games-and-performance) identifies the build for each result.
 
 ## Tested games and performance
 
@@ -80,6 +80,37 @@ For F-Zero, an earlier test established a five-frame offset by the Grand Prix cl
 The other routes have partial comparisons. Mario's timer and score disagree within the level. Donkey Kong's camera and lives display differ. At frame 4080 Link is standing in one capture and still in bed in the other. In Pilotwings, the altimeters read 299 and 300 feet at frame 3500, then 240 and 245 at 3900. These samples cannot isolate rendering differences.
 
 **Audio method.** The current N64 test exports a circular buffer of 2,048 stereo PCM sample pairs, the write position, active voices and 128 DSP registers. An independent percentage requires matching the SNES sample clock, starting state, channel order and sample phase before comparing digital samples. The available reference captures lack that synchronized stream. No percentage is inferred from agreement between Sodium64+ builds.
+
+### Sharing Mode 7 rows between CPU and RSP
+
+When the RSP is still working on the previous frame, the CPU can prepare Mode 7 row headers and draw up to 20 trailing rows of an eligible run. It checks that the output buffer is free and checks RSP status before each row. The RSP draws the remaining rows and fetches two headers at a time. The original handoff still controls when the frame becomes visible.
+
+The same build shortens CPU polling and BRR decoding, avoids unnecessary HDMA setup and combines eligible palette writes during vertical blanking. It also separates the DSP-1 read helper from the instruction cache lines used by its callers. The measurements cover all changes together.
+
+On one NTSC Nintendo 64 we ran #117, the new build twice, then #117, using the controller inputs and frame ranges above. Pilotwings also ran in reverse order. Its row includes all eight runs. FPS uses total rendered frames divided by total elapsed time for the two runs of each build. Repeats are averages per run. The slowest window is the most video refreshes needed for any 60 consecutive presentation intervals in either run.
+
+| Gameplay route | #117 FPS | New FPS | Time change per frame | Repeats | Slowest window |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mario Circuit 1 | 59.70 | 59.78 | -0.024 ms | 2.5 → 2 | 61 → 61 |
+| Mute City I | 55.77 | 57.66 | -0.588 ms | 39 → 21 | 67 → 65 |
+| Pilotwings early flight | 60.06 | 60.04 | +0.005 ms | 0 → 0 | 60 → 60 |
+
+F-Zero saves 0.588 ms per rendered frame. Both passes reduced repeats from 39 to 21. Kart repeated at frames 2832 and 2969 in both passes. Pilotwings presented all 400 frames with no repeated refreshes in every pass. These results apply to the measured sections of play.
+
+<details>
+<summary>Timing controls and fidelity checks</summary>
+
+Kart's first presentation after the initial pause can arrive one or two refreshes after the timer starts. Two opening #117 measurements fell outside the ±0.025 ms per frame calibration band against an older run with a different starting phase. We retained both readings. Before measuring the new build we identified recordings of the same #117 executable at both phases. Both controls in the four-run comparison met the original time limit against the corresponding phase and came within 0.005 ms of the same instrumented build. Each version had one run at each phase. We used the raw times throughout.
+
+An extra check for identical historical repeat positions failed on #117 at frame 2590 versus 2591. An independent pair of earlier runs of an identical binary also shifted repeat positions. We report that variation separately. Both new Kart passes were faster than either control and had no increase in repeats or in the worst window.
+
+Pilotwings initially measured 60.061 vs 60.023 FPS. Only one of those four runs started with a single refresh before the first presentation. The raw difference of +0.01038 ms per frame exceeded our +0.007 ms limit. We kept those results and specified one reverse-order comparison with the same limit for the reverse block, the full set and each shared starting phase. The reverse block measured 60.061 vs 60.061 FPS, a difference of +0.00011 ms. Across all eight runs it was +0.00525 ms. Within each starting phase the difference was under 0.00013 ms in magnitude. Every 60-interval window took exactly 60 refreshes.
+
+Separate captures on the console matched #117 across 41 complete 280 × 240 images without masking. The set covered all three timed routes, a Kart retry, Super Mario World, Donkey Kong Country, A Link to the Past and Super Metroid. The F-Zero HUD differed in three PC diagnostics. The full images at frames 1830, 2338, 2339 and 2340 matched both fresh and archived #117 captures on the N64.
+
+At the six timing endpoints, all 8,192 bytes of digital PCM per sample, the buffer position, voice mask, 128 DSP registers and controller state matched #117. Frame skipping stayed off and the SPC700 ran at full clock. These checks cover sampled regressions. Independent SNES comparisons are described above. Analog output and controller-to-screen latency remain unmeasured.
+
+</details>
 
 ### Mode 7 gameplay on M5
 

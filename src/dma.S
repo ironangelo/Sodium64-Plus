@@ -28,7 +28,7 @@
 .set hdma_direct_link,a2abx
 .globl trigger_hdma
 .globl write_mdmaen
-.globl a1tbx, dastbx, dma_block_done, cpu_io
+.globl a1tbx, dastbx, bbadx, dma_block_done, cpu_io, dma_oam
 .globl read_dmapx
 .globl read_bbadx
 .globl read_a1txl
@@ -148,43 +148,49 @@ trigger_hdma:
 hdma_start:
     // Disable TLB-mapped I/O registers during HDMA
     li t0, 0x1
+    lui s1, %hi(dmapx)
     sb t0, io_disable
 
 hdma_next:
-    andi t0, s0, 0x1
+    andi t0, s0, 1
     beqz t0, hdma_end
-    sll t1, s1, 2
+    srl s0, s0, 1
 
-    // Indexed channel bases share a signed-high bank (linker asserted).
-    // TLB refills can clobber a0/t0-t3; keep t4/t5 live for the transfer.
-    lui t4, %hi(dmapx)
-    addu t5, t4, t1
-    addu t4, t4, s1
-    lbu v1, %lo(ntrlx)(t4)
-    lbu t7, %lo(dmapx)(t4)
+    // s1 carries the common signed-high bank plus the channel index.
+    // Only decremented counters 1..127 have neither a table reload
+    // nor a transfer. A starting zero becomes -1 (repeat), and both
+    // 0 and 128 after decrement must reload, even if bit 7 is clear.
+    lbu v1, %lo(ntrlx)(s1)
+    sll t5, s1, 2
     addiu v1, v1, -1
-    sb v1, %lo(ntrlx)(t4)
+    addiu t1, v1, -1
+    sltiu t1, t1, 127
+    bnez t1, hdma_end
+    sb v1, %lo(ntrlx)(s1)
+
+    // Strip the bank from the scaled index before adding it once.
+    // TLB refills may clobber a0/t0-t3, so keep t5 live.
+    andi t5, t5, 0x1C
+    lui t4, %hi(dmapx)
+    lbu t7, %lo(dmapx)(s1)
     andi t1, v1, 0x7F
     beqz t1, hdma_new_entry
-    andi t1, v1, 0x80
-    beqz t1, hdma_end
+    addu t5, t4, t5
     andi t0, t7, 0xC3
 
     // A continuing indirect transfer to M7A-D in modes 2 and 6 has
     // a known length and a live DAS. Do not bypass a table reload.
     bne t0, 0x42, hdma_active
     andi t8, t7, 7
-    lbu t6, %lo(bbadx)(t4)
+    lbu t6, %lo(bbadx)(s1)
     lw s2, %lo(dastbx)(t5)
     addiu t6, t6, -0x1B
-    li t9, 2
     sltiu t0, t6, 4
+    // Other ports use the regular indirect path before changing DAS.
+    beqz t0, hdma_active
+    sll t6, t6, 1
     addiu t1, s2, 2
     sh t1, %lo(dastbx + 2)(t5)
-    // The same two-byte unit also applies to other ports. Their
-    // individual write handlers must still run in bus order.
-    beqz t0, hdma_generic_ready
-    sll t6, t6, 1
 
 hdma_matrix:
     // Two consecutive writes replace one complete M7A-D word. I/O is
@@ -218,7 +224,7 @@ hdma_new_entry:
     // Only a table reload needs the current direct pointer here.
     lw s2, %lo(a2abx)(t5)
     MEM_READ8 0(s2)
-    sb v0, %lo(ntrlx)(t4)
+    sb v0, %lo(ntrlx)(s1)
     addiu s2, s2, 1
     sw s2, %lo(a2abx)(t5)
     beqz v0, hdma_disable
@@ -251,7 +257,7 @@ indir_increment:
 hdma_ready:
     // Keep the direction bit so reverse HDMA always fails this test.
     andi t0, t7, 0x83
-    lbu t6, %lo(bbadx)(t4)
+    lbu t6, %lo(bbadx)(s1)
     addiu t0, t0, -2
     sltiu t1, t0, 2
     beqz t1, hdma_generic_ready
@@ -272,7 +278,7 @@ hdma_generic_ready:
 hcpu_io:
     // Copy a value from memory to an I/O register
     MEM_READ8 0(s2)
-    lbu a0, bbadx(s1)
+    lbu a0, %lo(bbadx)(s1)
     lbu t0, (t8)
     add a0, a0, t0
     sll t0, a0, 2
@@ -290,7 +296,7 @@ hcpu_io:
 
 hio_cpu:
     // Copy a value from an I/O register to memory
-    lbu a0, bbadx(s1)
+    lbu a0, %lo(bbadx)(s1)
     lbu t0, (t8)
     add a0, a0, t0
     sll t0, a0, 2
@@ -315,7 +321,7 @@ hdma_disable:
     lbu t0, %lo(hdma_mask)(t3)
     lbu t1, %lo(end_mask)(t3)
     li t2, 1
-    sll t2, t2, s1
+    sll t2, t2, s1 // Variable shifts use only the low five bits.
     or t1, t1, t2
     sb t1, %lo(end_mask)(t3)
     xori t1, t1, 0xFF
@@ -324,9 +330,9 @@ hdma_disable:
 
 hdma_end:
     // Move to the next channel until no more are enabled
-    srl s0, s0, 1
     bnez s0, hdma_next
-    addi s1, s1, 1
+    addiu s1, s1, 1
+    andi s1, s1, 0xF
     lui t0, %hi(io_disable)
     jr gp
     sb zero, %lo(io_disable)(t0)
@@ -720,6 +726,7 @@ dma_fixed_scalar:
     j cpu_io
     nop
 dma_fixed_fallback:
-    j dma_oam
+    j dma_cgram_route
     andi t1, t0, 0x1D
+
 .popsection

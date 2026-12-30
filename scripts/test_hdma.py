@@ -154,6 +154,69 @@ def check(elf):
     print(f"HDMA PASS, {total} channel cases")
 
 
+def check_masks(elf):
+    """Interleave skipped, repeating, reloading and retiring channels."""
+    memory, s = load_elf(elf)
+    cpu = ChannelBus(memory)
+    cpu.disable = s['io_disable'] & 0x1FFFFFFF
+    cpu.enforce_hilo_spacing = True
+    cases = 0
+    for mask in range(256):
+        for seed in range(8):
+            cpu.pattern()
+            cpu.regs[21] = 3000
+            cpu.reads, cpu.source = [], {}
+            cpu.write(s['io_disable'], 0, 1)
+            cpu.write(s['hdma_mask'], mask, 1)
+            cpu.write(s['end_mask'], 255 ^ mask, 1)
+            cpu.write(s['whx'], 0x9a, 1)
+            remaining, wh0, results = mask, 0x9a, []
+            for ch in range(8):
+                n = (seed + ch) % 8
+                counter = (2, 0x82, 0x81, 0, 0x80, 1, 0x83, 255)[n]
+                table, data = 0x7e5000 + ch * 128, 0x7f8000 + ch * 64
+                for owner, value in (('dmapx', 0x42), ('bbadx', 0x26), ('ntrlx', counter)):
+                    cpu.write(s[owner] + ch, value, 1)
+                cpu.write(s['a2abx'] + 4 * ch, table)
+                cpu.write(s['dastbx'] + 4 * ch, data)
+                if mask & (1 << ch):
+                    counter = (counter - 1) & 255
+                    reload = (counter & 127) == 0
+                    if reload:
+                        counter = 0 if n == 5 else 0x87
+                        cpu.source[table] = counter
+                        table += 1
+                        if counter:
+                            data += 4
+                            cpu.source[table] = data & 255
+                            cpu.source[table + 1] = data >> 8 & 255
+                            table += 2
+                        else:
+                            remaining &= ~(1 << ch)
+                    if counter and (reload or counter & 128):
+                        cpu.source[data] = 0x20 + ch
+                        wh0 = 0xe0 + ch
+                        cpu.source[data + 1] = wh0
+                        data += 2
+                results.append((counter, table, data))
+
+            cpu.memory_writes.clear()
+            cpu.execute(s['trigger_hdma'], max_steps=2400)
+            assert cpu.reads == list(cpu.source)
+            assert cpu.regs[21] == 3000 - 8 * len(cpu.reads)
+            assert cpu.regs[16] == 0 and cpu.regs[17] == mask.bit_length()
+            assert cpu.read(s['io_disable'], 1) == 0
+            assert cpu.read(s['hdma_mask'], 1) == remaining
+            assert cpu.read(s['end_mask'], 1) == 255 ^ remaining
+            assert cpu.read(s['whx'], 1) == wh0
+            for ch, (count, table, data) in enumerate(results):
+                assert cpu.read(s['ntrlx'] + ch, 1) == count
+                assert cpu.read(s['a2abx'] + 4 * ch) == table
+                assert cpu.read(s['dastbx'] + 4 * ch) == data
+            cases += 1
+    print(f"HDMA_MASK PASS {cases} mixed masks")
+
+
 def check_indirect_bank(elf):
     """Exercise the actual linked pointer store, and aligned end + next line.
 
@@ -259,3 +322,4 @@ def check_indirect_bank(elf):
 if __name__ == '__main__':
     check_indirect_bank(Path(sys.argv[1]))
     check(Path(sys.argv[1]))
+    check_masks(Path(sys.argv[1]))

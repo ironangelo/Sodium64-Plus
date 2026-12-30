@@ -2,7 +2,7 @@
 .set noreorder
 .globl dsp1_read_pair_dispatch
 .pushsection keep.data.dsp1_read_pair,"aw",@progbits
-.balign 4
+.balign 16
 // Reuse the first TLB exception for two bytes only at compile-time certified
 // generic MEM_READ16 handlers, whose first load is lbu v0,0(s0), followed by
 // addi s5,-16; move a2,v0; lbu v0,1(s0), then the ordinary word merge.
