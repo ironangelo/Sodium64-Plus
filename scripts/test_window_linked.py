@@ -3,7 +3,7 @@
 import itertools
 import sys
 from pathlib import Path
-from linked_cpu_regression import CPU, load_elf, sx32
+from linked_cpu_regression import CPU, RETURN, load_elf, sx32
 from test_gate_c_window_span_runtime import ref, selected_pixel
 
 WHX, BOUNDS, COUNT = 0xBAE, 0xE84, 0xE8A
@@ -52,9 +52,39 @@ def check_obj_lists(memory, symbols):
         assert cpu.regs[24] == sx32(-1)
 
 
+def check_first_span_read(memory, symbols):
+    """The delay slot reads the last priority byte before any span exists."""
+    class Trace(CPU):
+        def read(self, address, size=4):
+            if size == 1:
+                self.loads.append(address)
+            return super().read(address, size)
+
+    cpu = Trace(memory.copy())
+    for value, end in itertools.product(range(256), (128, 256)):
+        cpu.pattern(value)
+        cpu.regs[8:10] = 1, end
+        cpu.regs[12] = 1
+        cpu.regs[14:16] = BOUNDS, 0
+        cpu.write(BOUNDS - 1, value, 1)
+        cpu.memory_writes.clear()
+        cpu.loads = []
+        # Exercise both the back edge and the final return. The first span
+        # must start at x=1 even when a stale zero looks like its neighbour.
+        stop = symbols["window_span_loop"] if end < 256 else RETURN
+        cpu.execute(symbols["window_emit"], stop=stop, max_steps=24)
+        assert cpu.loads == [BOUNDS - 1]
+        expected = [(BOUNDS, 1, 1), (BOUNDS + 1, 1, end - 1)]
+        if end == 256:
+            expected.append((COUNT, 1, 1))
+        assert cpu.memory_writes == expected
+        assert cpu.regs[14:16] == [BOUNDS + 2, 1]
+
+
 def check(path):
     memory, symbols = load_elf(Path(path))
     check_obj_lists(memory, symbols)
+    check_first_span_read(memory, symbols)
     cpu = CPU(memory)
     cases = 0
     edges = [(0, 255, 0, 255), (255, 255, 0, 0), (1, 0, 255, 254),
@@ -81,7 +111,7 @@ def check(path):
                        for i in range(cpu.read(COUNT, 1)))
         assert actual == expected, (path, sel, op, want, bounds, expected, actual)
         cases += 1
-    print(path, cases, 'linked window comparisons and 516 OBJ list cases passed')
+    print(path, cases, 'linked windows, 512 first-span reads and 516 OBJ list cases passed')
 
 
 if __name__ == '__main__':
