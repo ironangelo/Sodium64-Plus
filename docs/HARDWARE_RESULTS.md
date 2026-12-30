@@ -2,7 +2,7 @@
 
 [Back to Sodium64+](../README.md) · [Validation methods](VALIDATION.md) · [Roadmap](ROADMAP.md)
 
-This archive preserves measurements and development history through the [sprite transfer update](#reducing-sprite-transfers-and-mode-7-frame-time). The [gameplay table](../README.md#tested-games-and-performance) identifies the build for each result.
+This archive preserves measurements and development history through the [CPU, sound and sprite update](#cpu-dispatch-sound-and-sprite-lists). The [gameplay table](../README.md#tested-games-and-performance) identifies the build for each result.
 
 ## Tested games and performance
 
@@ -12,7 +12,7 @@ Each timing run uses a fixed sequence of controller buttons and durations. Frame
 
 | Game | N64 frame range | Controller route and comparison limits |
 | --- | ---: | --- |
-| Super Mario World | 3280–3735 | Run right and jump in Yoshi's Island 2. At 3280 the reference still shows the map. The title circle test covers a different scene. |
+| Super Mario World | 3280–3735 | Run right and jump in Yoshi's Island 2. The original reference still showed the map at 3280. This run closes the welcome message with B at 2530 before moving right. The title circle test covers a different scene. |
 | Donkey Kong Country | 2180–2576 | Run right and jump in Jungle Hijinxs. Camera and movement alignment remain unverified. Intro checks cover a different scene. |
 | A Link to the Past | 4080–4590 | Walk right and down, leaving the house for the storm. At 4550 the reference is still inside. The timed interval includes the exit. |
 | Super Metroid | 5930–6230 | Climb the shaft beyond the blue hatch. Four aligned frames matched, as detailed below. |
@@ -23,11 +23,11 @@ Each timing run uses a fixed sequence of controller buttons and durations. Frame
 <details>
 <summary>N64 controller sequences for the timed routes</summary>
 
-Each entry gives the completed render count, the SNES button mask in hexadecimal and the hold duration in guest frames, separated by slashes. Gaps use neutral input. The lists stop at the last command issued before the end of the timing window. A hold can extend beyond that window. Super Metroid starts from a prepared test save. The sequences describe the N64 runs and require the corresponding game revision and starting state.
+Each entry gives the completed render count, the SNES button mask in hexadecimal and the hold duration in guest frames, separated by slashes. Gaps use neutral input. The lists stop at the last command issued before the end of the timing window. A hold can extend beyond that window. Super Metroid and A Link to the Past start from prepared test files. The earlier [#107](https://github.com/ironangelo/Sodium64-Plus/pull/107) Mario World route omitted the button at 2530. The sequences describe the N64 runs and require the corresponding game revision and starting state.
 
 ~~~text
 Super Mario World
-480/1000/8  660/1000/8  840/1000/8  2820/0100/50  2990/8000/10
+480/1000/8  660/1000/8  840/1000/8  2530/8000/8  2820/0100/50  2990/8000/10
 3280/0100/15  3295/8100/33  3328/0100/22  3350/8100/33  3383/0100/22
 3405/8100/33  3438/0100/22  3460/8100/33  3493/0100/22  3515/8100/33
 3548/0100/22  3570/8100/33  3603/0100/22  3625/8100/33  3658/0100/22
@@ -80,6 +80,46 @@ For F-Zero, an earlier test established a five-frame offset by the Grand Prix cl
 The other routes have partial comparisons. Mario's timer and score disagree within the level. Donkey Kong's camera and lives display differ. At frame 4080 Link is standing in one capture and still in bed in the other. In Pilotwings, the altimeters read 299 and 300 feet at frame 3500, then 240 and 245 at 3900. These samples cannot isolate rendering differences.
 
 **Audio method.** The current N64 test exports a circular buffer of 2,048 stereo PCM sample pairs, the write position, active voices and 128 DSP registers. An independent percentage requires matching the SNES sample clock, starting state, channel order and sample phase before comparing digital samples. The available reference captures lack that synchronized stream. No percentage is inferred from agreement between Sodium64+ builds.
+
+### CPU dispatch, sound and sprite lists
+
+The CPU prepares the register address while it waits for the next 65816 instruction handler. The SPC700 compiler shares routines for indexed reads and arithmetic while keeping the same clock, memory access rules and code buffer reservations. The RSP can scan sprite lists while the RDP finishes short Mode 7 packets. It still waits before reusing their memory. All three changes apply across games.
+
+On a real NTSC N64 we ran the controller routes above in the order [#120](https://github.com/ironangelo/Sodium64-Plus/pull/120), new build, new build, #120. FPS is the combined frame count divided by elapsed time across both runs of each build. The pairs below give each run in order. A clean 60-frame window uses 60 refresh intervals.
+
+| Gameplay route | #120 FPS | New FPS | Repeats per run | Slowest window in refreshes |
+| --- | ---: | ---: | ---: | ---: |
+| Mario Circuit 1, 420 frames | 59.82 | 60.06 | 2/2 → 0/0 | 61/61 → 60/60 |
+| Mute City I, 510 frames | 59.46 | 59.95 | 4/5 → 1/0 | 62/62 → 61/60 |
+| Pilotwings early flight, 400 frames | 60.10 | 60.06 | 0/0 → 0/0 | 60/60 → 60/60 |
+
+Kart ran without repeats in both starting phases. On F-Zero the first run repeated frame 1861. The second had 450 clean windows out of 450. These results only cover the listed sections of gameplay.
+
+<details>
+<summary>Starting phase, timing and separate fidelity checks</summary>
+
+The first presentation after the pause took 1/1/2/1 refreshes on Kart, 2/1/2/1 on F-Zero and 1/1/2/1 on Pilotwings. Both F-Zero phases improved, saving 0.137 ms per frame overall. Kart saved 0.067 ms per frame in the raw comparison.
+
+Pilotwings initially triggered a timing alert. The two fresh #120 controls both started on the first refresh, while the second new run started on the second. The raw average took 0.01049 ms longer per frame. We checked the second phase against both earlier recordings of the identical #120 binary and controller route listed in the test plan. Within each phase the largest difference was 0.000078 ms per frame, below the original 0.007 ms limit. All six recordings presented 400 frames across 399 consecutive intervals. This checks cadence only. Extra processing headroom remains unmeasured.
+
+We also timed each control once on #120 and once on the new build. Each pair used the same game revision, inputs and starting conditions. Differences of a fraction of a frame per second can reflect the first refresh after resuming. These runs cannot establish spare CPU time or whole-game performance.
+
+| Control route | #120 FPS | New FPS | Repeats | Slowest window in refreshes |
+| --- | ---: | ---: | ---: | ---: |
+| Super Mario World, 455 frames | 60.10 | 60.16 | 0 → 0 | 60 → 60 |
+| Donkey Kong Country, 396 frames | 60.06 | 60.13 | 0 → 0 | 60 → 60 |
+| The Legend of Zelda: A Link to the Past, 510 frames | 60.11 | 60.05 | 0 → 0 | 60 → 60 |
+| Super Metroid, 300 frames | 60.12 | 60.02 | 0 → 0 | 60 → 60 |
+
+All 1,661 frames across these four runs were presented on each build. Every one of the 1,421 overlapping windows per build took 60 refresh intervals. The first image arrived on refresh 1/1 in Mario World, 2/1 in Donkey Kong Country, 1/2 in Zelda and 1/2 in Super Metroid (#120/new).
+
+Donkey Kong Country used the original US release and Super Metroid used the Japan/USA release with the same prepared test file. We repeated the image checks on both builds after the game library changed. A fresh Super Mario World file brought up the welcome message. Both builds matched with the original script, which reached the map later. We added a B press at 2530 for eight frames to close the message before the timed route. We verified the stage at both timing boundaries in separate image runs. A Link to the Past initially showed name registration. Both builds now start the test from the same in-memory file generated offline from empty save RAM. These inputs and initial files are confined to the private test harness.
+
+With the prepared file, #120 showed lightning at 4593 and a darker image at 4601. The older recording showed those phases in the opposite order. The first four samples through 4550 still matched the older recording. The last three differed, so the paired comparison uses the same prepared file on both builds. The timed route ends at 4590. Later lightning samples check the picture only.
+
+All 43 full 280 × 240 image pairs matched, including the Kart retry, both Mario World starts, Jungle Hijinxs, the dark bedroom, rain and lightning, and the Super Metroid shaft. Six 8,192-byte PCM captures from the three Mode 7 games matched, along with their DSP registers, audio buffer positions, controller inputs and sampled states. These comparisons check for regressions against #120. The independent SNES samples above keep their original scope.
+
+</details>
 
 ### Reducing sprite transfers and Mode 7 frame time
 

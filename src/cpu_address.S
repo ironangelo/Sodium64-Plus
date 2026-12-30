@@ -40,25 +40,25 @@
 .text
 .set noreorder
 
-// Only form the register base *after* the final guest access. The
-// high-byte load and the data bank/index loads all have independent
-// work before use. Keep both guest addresses, cycle debits and v0.
-// The index and data bank are in one aligned 16-byte CPU register block.
+// Schedule independent work after the high-byte load. The absolute
+// entry can also be called directly, so establish s2 on that path.
+// All five CPU fields share a single aligned 16-byte block.
 .macro READ_BANKED addr, index=0
     lbu v0, 0 + \addr
     addi s5, s5, -RAM_CYCLE * 2
     move a2, v0
     lbu v0, 1 + \addr
-    lui s0, %hi(data_bank)
-    sll v0, v0, 8
     .ifc \index,0
-    lw s0, %lo(data_bank)(s0)
+    lui s2, %hi(data_bank)
+    sll v0, v0, 8
+    lw s0, %lo(data_bank)(s2)
     or v0, v0, a2
     add s0, s0, v0
     .else
-    lhu t0, %lo(\index)(s0)
+    lhu t0, %lo(\index)(s2)
+    sll v0, v0, 8
     or v0, v0, a2
-    lw s0, %lo(data_bank)(s0)
+    lw s0, %lo(data_bank)(s2)
     add t0, t0, v0
     add s0, s0, t0
     .endif
@@ -92,23 +92,25 @@ cpu_dir: // nn
 cpu_drx: // nn,X
     // Get the 8-bit immediate value plus register X added to the direct offset as an address
     MEM_READ8 1(s7)
-    lhu t0, register_x
+    lhu t0, %lo(register_x)(s2)
     addi s7, s7, 2
     add t0, t0, v0
     add s0, s8, t0
     jr gp
     andi s0, s0, 0xFFFF
+    .space 4
 
 .align 5
 cpu_dry: // nn,Y
     // Get the 8-bit immediate value plus register Y added to the direct offset as an address
     MEM_READ8 1(s7)
-    lhu t0, register_y
+    lhu t0, %lo(register_y)(s2)
     addi s7, s7, 2
     add t0, t0, v0
     add s0, s8, t0
     jr gp
     andi s0, s0, 0xFFFF
+    .space 4
 
 .align 5
 cpu_drs: // nn,S
@@ -222,12 +224,13 @@ cpu_isy: // (nn,S),Y
 
     // Get a 16-bit value from memory plus register Y added to the data bank as an address
     MEM_READ16
-    lw s0, data_bank
-    lhu t0, register_y
+    lw s0, %lo(data_bank)(s2)
+    lhu t0, %lo(register_y)(s2)
     add s0, s0, v0
     add s0, s0, t0
     jr gp
     addi s7, s7, 2
+    .space 8
 
 .align 5
 cpu_aby: // nnnn,Y
@@ -243,9 +246,10 @@ cpu_idy: // (nn),Y
 
     // Get a 16-bit value from memory plus register Y added to the data bank as an address
     MEM_READ16
-    lw s0, data_bank
-    lhu t0, register_y
+    lw s0, %lo(data_bank)(s2)
+    lhu t0, %lo(register_y)(s2)
     add s0, s0, v0
     add s0, s0, t0
     jr gp
     addi s7, s7, 2
+    .space 8

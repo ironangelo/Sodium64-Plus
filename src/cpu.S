@@ -452,6 +452,9 @@ cpu_execute:
     sll t0, v0, 3
     add t0, t0, s6
     lw t1, 0(t0)
+    // Fill the load-use gap with the CPU register page. s2 is scratch
+    // across instructions. Guest reads preserve it, DMA writes may not.
+    lui s2, %hi(data_bank)
     jr t1
     lw gp, 4(t0)
 

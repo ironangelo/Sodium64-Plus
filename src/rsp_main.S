@@ -501,11 +501,9 @@ fill_backdrop:
     sw t0, PRIO_CHECKS + 4
 
     // Create a layer mask based on main and sub masks, with shared layers on top
-    // As a workaround for lack of blending, the order of the screens can be swapped
-    lw t0, MASK_SEL(sp)
-    lbu s7, TS(t0)
-    xori t0, t0, 0x1
-    lbu t0, TS(t0)
+    // The CPU always submits BACK. Only the low half of s7 is live.
+    lbu s7, TS
+    lbu t0, TM
     and t1, t0, s7 // Shared
     sub s7, s7, t1
     sll t0, t0, 8
@@ -525,10 +523,14 @@ next_layer:
     andi t3, t0, 0x3 // Index
 
     // Move to the next screen's layers until the section is finished
+    // Drain a short pending Mode 7 packet before leaving this screen.
+    // The shift drops the low mask and leaves bit 23 outside both masks.
+    bltzal s7, rows_drain
     srl s7, s7, 8
     beqz s7, next_section
     andi s3, s3, 0xF0
     b next_layer
+    nop
 
     // Fixed renderer overlay begins on a 64-bit DMA boundary.
     .align 3
@@ -1046,6 +1048,9 @@ check_object:
     // The first object in this section needs the cache status
     bnez v1, 1f
     li a0, TILE_TABLE
+    // The first visible sprite needs the low tile cache at 040..23F.
+    // All earlier list reads and the terminator use 240..43F.
+    bltzal s7, rows_drain
     lw a1, CACHE_PTRS + 12
     jal dma_read
     li a2, 0x1FF
@@ -1127,9 +1132,9 @@ no_gap:
 check_objcache:
     // Skip decoding if the tile is already cached with the same palette
     lbu t2, TILE_TABLE(s5)
-    srl t4, t3, 7
-    andi t4, t4, 0xE0 // Palette offset
-    ori t0, t4, 0x1 // Cache bit
+    // The signed palette is -32768 + (index << 12).
+    sra t4, t3, 7
+    addiu t0, t4, 257 // (index << 5) | cache bit
     beq t0, t2, skip_objdecode
     sb t0, TILE_TABLE(s5)
     li v1, -1
@@ -1438,7 +1443,6 @@ calc_bg_window_spans:
     lbu t0, WBGLOG
     srl t0, t0, s2
     andi a1, t0, 0x3
-    b calc_window_spans
     li a2, 0
 
 
@@ -1459,9 +1463,8 @@ calc_window_spans: // a0: selector, a1: logic, a2: 0=!selected / 1=selected
     li t7, 0
     sb t2, WIN_BOUNDS
     sb t3, WIN_BOUNDS + 1
+    b window_spans_done
     li t7, 1
-    jr ra
-    sb t7, WIN_COUNT
 
 window_general:
     li t0, 0 // Current segment start
@@ -1472,7 +1475,6 @@ window_span_loop:
     // Evaluate W1 at this segment start, including inversion.
     andi t2, a0, 0x2
     beqz t2, window_one_done
-    move t2, zero
     lbu t8, WHX + 0
     sltu t2, t0, t8 // x < left
     lbu t8, WHX + 1
@@ -1486,7 +1488,6 @@ window_one_done:
     // Evaluate W2 at this segment start, including inversion.
     andi t3, a0, 0x8
     beqz t3, window_two_done
-    move t3, zero
     lbu t8, WHX + 2
     sltu t3, t0, t8
     lbu t8, WHX + 3
@@ -1528,21 +1529,19 @@ window_next_w1r:
     lbu t8, WHX + 1
     addi t8, t8, 1
     sltu t2, t0, t8
+    sltu t3, t8, t1
+    and t2, t2, t3
     beqz t2, window_next_w2l
-    sltu t2, t8, t1
-    beqz t2, window_next_w2l
-    nop
+    lbu t3, WHX + 2
     move t1, t8
 window_next_w2l:
-    lbu t8, WHX + 2
-    sltu t2, t0, t8
+    sltu t2, t0, t3
+    sltu t8, t3, t1
+    and t2, t2, t8
     beqz t2, window_next_w2r
-    sltu t2, t8, t1
-    beqz t2, window_next_w2r
-    nop
-    move t1, t8
-window_next_w2r:
     lbu t8, WHX + 3
+    move t1, t3
+window_next_w2r:
     addi t8, t8, 1
     sltu t2, t0, t8
     beqz t2, window_emit
@@ -1560,16 +1559,15 @@ window_emit:
     nop
     lbu t2, -1(t6)
     addi t3, t2, 1
-    bne t3, t0, window_new_span
+    beq t3, t0, window_extend
     nop
-    b window_advance
-    sb t8, -1(t6)
 
 window_new_span:
     sb t0, 0(t6)
-    sb t8, 1(t6)
     addi t6, t6, 2
     addi t7, t7, 1
+window_extend:
+    sb t8, -1(t6)
 
 window_advance:
     li t8, 256
@@ -1616,13 +1614,25 @@ mode7_rows:
     lhu a2, BGHOFS + 4
     jal rdp_send
     addiu a1, a2, 1
-1:
+    // Mode 7 visits priority 0 before BG1, then only OBJ 1..3.
+    // The first OBJ already handled any OBSEL change for this screen.
+    // While DP uses 000..23F, scan the disjoint priority lists above.
+    // Windowed sections and longer packets retain the immediate drain.
+    lhu t0, TSW
+    sltiu t1, a2, 0x240
+    sltu t0, t0, t1
+    sll t0, t0, 31
+    bnez t0, next_layer
+    or s7, s7, t0
+    lui ra, %hi(next_layer)
+    addiu ra, ra, %lo(next_layer)
+rows_drain:
     mfc0 t0, COP0_DP_STATUS
     andi t0, t0, 0x740
-    bnez t0, 1b
+    bnez t0, rows_drain
     nop
-    b next_layer
-    nop
+    jr ra
+    andi s7, s7, 0xffff
 
 
 dma_write: // a0: RSP address, a1: DRAM address, a2: size

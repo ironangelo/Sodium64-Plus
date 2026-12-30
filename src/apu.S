@@ -37,6 +37,7 @@
 
 .globl apu_execute
 .globl apu_read8
+.globl io_read8
 .globl apu_write8
 .globl apu_write8_jit
 .globl offset_timers
