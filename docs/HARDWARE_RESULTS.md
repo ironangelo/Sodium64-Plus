@@ -2,7 +2,7 @@
 
 [Back to Sodium64+](../README.md) · [Validation methods](VALIDATION.md) · [Roadmap](ROADMAP.md)
 
-This archive preserves measurements and development history through the [Mode 7 row pairs](#rendering-the-first-mode-7-rows-in-pairs). The [gameplay table](../README.md#tested-games-and-performance) identifies the build for each result.
+This archive preserves measurements and development history through the [sprite transfer update](#reducing-sprite-transfers-and-mode-7-frame-time). The [gameplay table](../README.md#tested-games-and-performance) identifies the build for each result.
 
 ## Tested games and performance
 
@@ -80,6 +80,29 @@ For F-Zero, an earlier test established a five-frame offset by the Grand Prix cl
 The other routes have partial comparisons. Mario's timer and score disagree within the level. Donkey Kong's camera and lives display differ. At frame 4080 Link is standing in one capture and still in bed in the other. In Pilotwings, the altimeters read 299 and 300 feet at frame 3500, then 240 and 245 at 3900. These samples cannot isolate rendering differences.
 
 **Audio method.** The current N64 test exports a circular buffer of 2,048 stereo PCM sample pairs, the write position, active voices and 128 DSP registers. An independent percentage requires matching the SNES sample clock, starting state, channel order and sample phase before comparing digital samples. The available reference captures lack that synchronized stream. No percentage is inferred from agreement between Sodium64+ builds.
+
+### Reducing sprite transfers and Mode 7 frame time
+
+The RSP records empty sprite lists as it builds them. For priorities 0–2, it can replace a redundant 512-byte read with the end marker. The last priority still reloads the full list to preserve scratch contents. Mode 7 can start preparing the next row during the previous transfer. The CPU handles eligible pairs of consecutive matrix writes together and spends less time on SPC700 stack writes, BRR decoding and mixing. These rules apply to all games.
+
+We ran identical controller inputs on an NTSC N64 in the order #119, candidate, candidate, #119. Each FPS value divides the two runs' combined frame count by their combined elapsed time. The slowest window counts TV refreshes over 60 consecutive presentation intervals. Timing runs excluded image and audio readback.
+
+| Gameplay route | #119 FPS | New FPS | Repeats per run | Slowest window |
+| --- | ---: | ---: | ---: | ---: |
+| Mute City I, 510 frames | 58.38 | 59.44 | 15 → 5 | 63 → 62 |
+| Mario Circuit 1, 420 frames | 59.78 | 59.78 | 2 → 2 | 61 → 61 |
+| Pilotwings early flight, 400 frames | 60.02 | 60.02 | 0 → 0 | 60 → 60 |
+
+F-Zero saved 0.305 ms per frame. The candidate repeated at frames 1845, 1891, 1990, 2249 and 2289 in one run and 1844, 1891, 1990, 2249 and 2290 in the other. The original #119 benchmark recorded 14 repeats. Both new #119 controls recorded 15. Kart repeated at 2832 and 2969 on #119 and at 2832 and 2970 on the candidate. Only the measured early flight sustained native cadence.
+
+<details>
+<summary>Timing phase and fidelity checks</summary>
+
+The first presentation after a pause took 1/1/1/1 refreshes on F-Zero, 1/2/1/2 on Kart and 2/2/2/2 on Pilotwings, in run order. Initial phases were balanced across builds. The time differences for Kart and Pilotwings were below 0.001 ms per frame. The earlier #119 Pilotwings runs started after one refresh, accounting for the different average reported below.
+
+In separate runs the candidate matched #119 in 41 complete 280 × 240 images across the three games, a Kart retry, Super Mario World, Donkey Kong Country, A Link to the Past and Super Metroid. Six digital audio captures matched in all 8,192 PCM bytes per capture and in DSP state. Sampled controller and emulation states matched. These regression checks use #119 as the reference. The independent SNES comparisons above retain their original sample counts.
+
+</details>
 
 ### Rendering the first Mode 7 rows in pairs
 

@@ -106,3 +106,48 @@ vram_copy_last:
     move t2, zero
 .globl vram_copy_list_end
 vram_copy_list_end:
+
+// Keep this HDMA continuation in the space before page-aligned SRAM.
+// Only look ahead when the next channel is enabled. Both sources
+// retain their own bank, individual byte reads and DAS wrap. A reload,
+// direction change or nonconsecutive port returns to the scalar handler.
+.globl hdma_following_word
+hdma_following_word:
+    bnez t0, 1f
+    andi t0, s0, 1
+    beqz t0, 1f
+    nop
+    lbu t0, %lo(hdma_mode_link + 1)(s1)
+    lbu t1, %lo(hdma_port_link + 1)(s1)
+    xori t0, t0, 0x42
+    bnez t0, 1f
+    addiu t1, t1, -0x1C
+    sll t1, t1, 1
+    bne t1, t6, 1f
+    lbu t7, %lo(hdma_line_link + 1)(s1)
+    sltiu t1, t7, 0x82
+    bnez t1, 1f
+    addiu t7, t7, -1
+
+    // Commit A or C, then let B or D publish the latch and dirty bit.
+    // A's transient product cannot be read with I/O disabled. B computes
+    // the final product. Neither C nor D updates it.
+    lbu v0, 0(s2)
+    addi s5, s5, -RAM_CYCLE
+    move t4, v0
+    lbu v0, 1(s2)
+    addi s5, s5, -RAM_CYCLE
+    lui t0, %hi(m7a)
+    addu t0, t0, t6
+    sb t4, %lo(m7a + 1)(t0)
+    sb v0, %lo(m7a)(t0)
+    sb t7, %lo(hdma_line_link + 1)(s1)
+    lw s2, %lo(hdma_indirect_link + 4)(t5)
+    srl s0, s0, 1
+    addiu t1, s2, 2
+    sh t1, %lo(hdma_indirect_link + 6)(t5)
+    addiu s1, s1, 1
+    addiu t6, t6, 2
+1:
+    j hdma_matrix
+    nop

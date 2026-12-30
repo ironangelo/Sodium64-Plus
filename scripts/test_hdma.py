@@ -319,7 +319,53 @@ def check_indirect_bank(elf):
     print(f"HDMA_INDIRECT_BANK PASS {total} linked pointer and full transfer cases")
 
 
+def check_matrix_pair(elf):
+    """Adjacent channels have independent repeat counts and banked source pointers."""
+    memory, s = load_elf(elf)
+    cpu = ChannelBus(memory)
+    cpu.disable = s['io_disable'] & 0x1FFFFFFF
+    cpu.enforce_hilo_spacing = True
+    cases = 0
+    for first, axis, count, step, mode in product(range(7), (0, 2), (2, 0x80, 0x82, 0xFF), (0, 1), (0x42, 0x46)):
+        cpu.pattern()
+        cpu.regs[21] = 300
+        cpu.reads, cpu.writes = [], []
+        cpu.source = {0x7EFFFE: 0xAD, 0x7EFFFF: 0x85, 0x7F0201: 0x21, 0x7F0202: 0xFE}
+        cpu.write(s['io_disable'], 0, 1)
+        cpu.write(s['hdma_mask'], 3 << first, 1)
+        cpu.write(s['sect_status'], 0x7542, 2)
+        cpu.write(s['mpy'], 0x5A5A5A5A)
+        matrix = [0x4110, 0x7E23, 0x9999, 0x1234]
+        for i, value in enumerate(matrix):
+            cpu.write(s['m7a'] + 2 * i, value, 2)
+        for i, src in enumerate((0x7EFFFE, 0x7F0201)):
+            ch = first + i
+            cpu.write(s['dmapx'] + ch, mode if i else 0x42, 1)
+            cpu.write(s['bbadx'] + ch, 0x1B + axis + i * step, 1)
+            cpu.write(s['ntrlx'] + ch, count if i else 0x85, 1)
+            cpu.write(s['dastbx'] + 4 * ch, src)
+        cpu.execute(s['trigger_hdma'], max_steps=500)
+        second = count > 0x81
+        matrix[axis] = 0x85AD
+        if second:
+            matrix[axis + step] = 0xFE21
+        expected = 0x5A5A5A5A if axis else signed(matrix[0], 16) * signed(matrix[1] >> 8, 8) & 0xFFFFFFFF
+        assert cpu.reads == list(cpu.source)[:4 if second else 2] and not cpu.writes
+        assert cpu.regs[21] == 300 - 8 * len(cpu.reads)
+        assert cpu.read(s['dastbx'] + 4 * first) == 0x7E0000
+        assert cpu.read(s['dastbx'] + 4 * (first + 1)) == 0x7F0201 + 2 * second
+        assert cpu.read(s['ntrlx'] + first, 2) == 0x8400 + count - 1
+        assert [cpu.read(s['m7a'] + 2 * i, 2) for i in range(4)] == matrix
+        assert cpu.read(s['mpy']) == expected
+        assert cpu.read(s['m7_old'], 1) == (0xFE if second else 0x85)
+        assert cpu.read(s['sect_status'], 2) == 0x0142
+        assert cpu.read(s['io_disable'], 1) == 0
+        cases += 1
+    print(f"HDMA_MATRIX_PAIR PASS {cases} adjacent channel cases")
+
+
 if __name__ == '__main__':
+    check_matrix_pair(Path(sys.argv[1]))
     check_indirect_bank(Path(sys.argv[1]))
     check(Path(sys.argv[1]))
     check_masks(Path(sys.argv[1]))

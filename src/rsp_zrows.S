@@ -92,20 +92,20 @@ wait_prior_list:
     // signed byte. The character tags in A70..AA5 are unsigned IDs
     // in halfwords and use FFFF for empty. Neither reaches MODE7_BOUNDS.
     vxor $v14, $v14, $v14, 0
-    li t1, 0xae0
-    li t2, MODE7_BOUNDS
+    // Walk toward the descriptor scratch base, seeding s0 for the rows.
+    li t1, 0x9a0
+    li s0, 0xa20
     vnor $v13, $v14, $v14, 0
 clear_tags:
-    sqv $v13, 0, -128, t1
+    sqv $v13, 0, 192, t1
     addiu t1, t1, 16
-    bne t1, t2, clear_tags
-    sqv $v14, 0, -16, t1
+    bne t1, s0, clear_tags
+    sqv $v14, 0, 304, t1
     li s7, -32641 // Sign-extended exterior descriptor 807F
     li s5, 0xa4e
     li a3, -1
     // Map DMA length minus one. The character length fits at row entry.
     li t8, 7
-    li s0, 0xa20
     li t0, 0x20000010
     li t1, 0x0002007f
     li t2, 0x3f80000e
@@ -146,7 +146,7 @@ clear_tags:
     // Cache adjacent 16-byte headers in A00..A1F: the second row
     // reuses the upper half. A final odd row may read one extra
     // unused header within the reserved 8 KiB producer arena.
-    .org 0x100
+    .org 0xfc
 line:
     andi t0, s2, 16
     bnez t0, header_ready
@@ -179,12 +179,18 @@ header_ready:
     affine_op (2*\n+1)
     .endr
     vmrg $v05, $v05, $v15, 11
-    sh a2, 0(s5) // 15 is no map offset, so the line's first pixel asks for its entry
+    // A4E still holds 8000 from the constants. Before the sign bit
+    // is added, map offsets are 0000..7FFE and the exterior is 007F.
     compare_lanes
     sqv $v13, 0, 0, s0
     sqv $v07, 0, 16, s0
     lh t2, 0xa20
     lh t4, 0xa22
+    // Drain the last row before the first lookup or gather. If this
+    // row needed a header DMA, dma_read already drained both requests.
+wait_row:
+    mfc0 t0, COP0_DMA_BUSY
+    bnez t0, wait_row
     li t9, 127
     // Pin the eight return addresses used by character. Keep the padding
     // out of the per-group loop. Overlay byte 0 goes to IMEM 0x13a8.
@@ -273,10 +279,13 @@ lane7:
     bnez gp, group
     lh t4, 0xa22
 
-    move a0, zero
-    move a1, s3
-    .word 0x0c0007c3 // jal dma_write
+    // Only the completed 000..0FF row is live. Prepare the next
+    // descriptors in A00..A5F while it drains. At most one header
+    // or final restore read can queue behind this write.
+    mtc0 zero, COP0_DMA_SPADDR
+    mtc0 s3, COP0_DMA_RAMADDR
     li a2, 255
+    mtc0 a2, COP0_DMA_WRITE
     addiu s1, s1, -1
     bnez s1, line
     addiu s3, s3, 256

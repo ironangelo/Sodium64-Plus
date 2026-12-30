@@ -190,6 +190,9 @@ hdma_next:
     beqz t0, hdma_active
     sll t6, t6, 1
     addiu t1, s2, 2
+    // Only A and C can begin a pair. B and D remain scalar.
+    andi t0, t6, 2
+    j hdma_following_word
     sh t1, %lo(dastbx + 2)(t5)
 
 hdma_matrix:

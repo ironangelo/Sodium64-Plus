@@ -127,6 +127,7 @@ def compact_reservations(elf: Path, symbols: argparse.Namespace) -> dict[int, in
         return {}  # Legacy emitter.
     return {
         linked["jit_ret_stack"]: (10 - 2) * 4,
+        **({linked["jit_push_pc"]: (8 - 2) * 4} if "jit_push_pc" in linked else {}),
         linked["jit_compare_a"]: (7 - 2) * 4,
         linked["jit_add_word"]: (24 - 2) * 4,
         linked["jit_read_direct"]: (4 - 2) * 4,
