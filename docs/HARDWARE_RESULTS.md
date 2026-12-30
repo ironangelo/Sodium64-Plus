@@ -2,7 +2,7 @@
 
 [Back to Sodium64+](../README.md) · [Validation methods](VALIDATION.md) · [Roadmap](ROADMAP.md)
 
-This archive preserves measurements and development history through the [CPU, sound and sprite update](#cpu-dispatch-sound-and-sprite-lists). The [gameplay table](../README.md#tested-games-and-performance) identifies the build for each result.
+This archive preserves measurements and development history through the [Mode 7 update](#mode-7-rows-and-textures). The [gameplay table](../README.md#tested-games-and-performance) identifies the build for each result.
 
 ## Tested games and performance
 
@@ -80,6 +80,62 @@ For F-Zero, an earlier test established a five-frame offset by the Grand Prix cl
 The other routes have partial comparisons. Mario's timer and score disagree within the level. Donkey Kong's camera and lives display differ. At frame 4080 Link is standing in one capture and still in bed in the other. In Pilotwings, the altimeters read 299 and 300 feet at frame 3500, then 240 and 245 at 3900. These samples cannot isolate rendering differences.
 
 **Audio method.** The current N64 test exports a circular buffer of 2,048 stereo PCM sample pairs, the write position, active voices and 128 DSP registers. An independent percentage requires matching the SNES sample clock, starting state, channel order and sample phase before comparing digital samples. The available reference captures lack that synchronized stream. No percentage is inferred from agreement between Sodium64+ builds.
+
+### Mode 7 rows and textures
+
+While the RSP finishes the previous frame, the CPU can draw up to eight leading rows of a projection. It checks for completion after each row and handles eight pixels together. The RSP can pick up at an odd or even row without drawing the same line twice.
+
+For rotating backgrounds, the RSP reads several interior map rows in a single strided transfer. It keeps the most recently fetched character in vector registers. Within a layer, it also tracks which character it has already drawn at each position in the texture. A new pass clears those keys. The renderer still submits the full texture and the same RDP commands. Edges retain the original wrap and fill rules.
+
+The logo also exposed a separate cost during loading. For eligible fixed-source transfers to a single VRAM byte port, the CPU now checks for completion of the VRAM copy once per channel. It still performs every source read, guest cycle debit and VRAM update. The address counter leaves the high byte of a pending 16-bit CPU store intact.
+
+We compared two runs of the new build with two [#121](https://github.com/ironangelo/Sodium64-Plus/pull/121) runs recorded earlier in the same session on the same NTSC N64. Each route used the same controller script and measurement interval across builds. We calculated FPS by dividing the total rendered frames by the total elapsed time for each pair of runs. Each window measures the refresh intervals between 61 consecutive presentations. A clean window takes 60 refreshes.
+
+| Route | #121 FPS | New FPS | Repeats per run | Slowest window in refreshes | Clean windows in each new run |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mario Circuit 1, 420 frames | 60.06 | 60.06 | 0/0 → 0/0 | 60/60 → 60/60 | 360/360 |
+| Mute City I, 510 frames | 59.98 | 60.05 | 0/0 → 0/0 | 60/60 → 60/60 | 450/450 |
+| Pilotwings early flight, 400 frames | 60.06 | 60.05 | 0/0 → 0/0 | 60/60 → 60/60 | 340/340 |
+
+A1 and A4 label the two earlier controls. B2 and B3 label the two new runs. In A1/B2/B3/A4 order, the first image arrived after 1/2/1/2 refreshes on Kart, 2/1/2/2 on F-Zero and 2/2/2/1 on Pilotwings. These small differences affect the averages even at full cadence. The results show how often the games delivered a new image. They do not measure spare processing time.
+
+In this comparison both F-Zero control runs began on the second refresh and ran cleanly. The new build delivered 510 images without a repeat in each starting phase. The original #121 run that began on the first refresh had a repeat at frame 1861.
+
+#### Pilotwings title sequence
+
+We ran the Japanese game without input from a fresh start. The title uses the texture renderer, while the flight above exercises a different path. We compared two earlier #121 recordings with two new runs on the same console.
+
+| Title measurement | #121 | New build |
+| --- | ---: | ---: |
+| Frames 100–600, average FPS | 46.65 | 60.14 |
+| Repeated refreshes per run | 144 / 144 | 0 / 0 |
+| Frames 221–281, refresh intervals | 111 / 111 | 60 / 60 |
+| Slowest 60-frame window, refresh intervals | 111 / 111 | 60 / 60 |
+
+Both new runs completed all 440 rolling windows without a repeat, including the middle of the turn at frames 236–296. Elapsed time fell by 4.81 ms per frame over the full sequence. The test ends at frame 600.
+
+#### Control games after the Mode 7 update
+
+We timed each route once with the new build and checked it against its recorded #121 run. Both used the same game revision, starting state and controller sequence. Every 60-frame window took 60 refresh intervals in both versions. The first presentation can take one or two refreshes, which affects the short-run averages.
+
+| Game | Frames | #121 FPS | New FPS | First refresh | Repeats | Clean windows in new run |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Super Mario World | 3280–3735 | 60.16 | 60.10 | 1 → 1 | 0 → 0 | 395/395 |
+| Donkey Kong Country | 2180–2576 | 60.13 | 60.06 | 1 → 2 | 0 → 0 | 336/336 |
+| The Legend of Zelda: A Link to the Past | 4080–4590 | 60.05 | 60.11 | 2 → 1 | 0 → 0 | 450/450 |
+| Super Metroid | 5930–6230 | 60.02 | 60.02 | 2 → 2 | 0 → 0 | 240/240 |
+
+These four runs cover 1,661 frames of gameplay. Longer sessions and other stages remain unmeasured here.
+
+#### Separate fidelity checks
+
+All 51 full images matched #121 without masks. The captures include the title at frames 113, 114, 240, 267, 268, 330, 420 and 600, the Kart retry and four control games. At frame 268, PC captures varied even between runs of the same build. We checked a full frame from the console against the same frame in the #121 control.
+
+Eight audio comparisons matched in PCM data, buffer position, active voices and all 128 DSP registers. These cover the endpoints of the three gameplay intervals and frames 240 and 420 of the title. Sampled game state and scripted inputs matched. Image and audio capture runs were separate from all timing runs.
+
+An earlier candidate changed Kart audio on two runs. The transfer code reused the register holding the high byte of a CPU write. Keeping that byte intact restored the reference PCM and buffer positions at frames 2580 and 3000. The tests now check that register across the transfer.
+
+These comparisons check for changes between builds. Against Snes9x, the stationary logo at frame 600 matched all 57,344 active pixels. The closest frames within 36 frames on either side of samples 240, 330 and 420 differed by 140, 400 and 4,996 pixels. We could not confirm phase alignment for the rotating logo, so those samples remain unscored.
 
 ### CPU dispatch, sound and sprite lists
 

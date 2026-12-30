@@ -393,7 +393,7 @@ def projection_cache(words):
         assert rows_end + 0x720 + 0x320 == rows_end + 0xa40 <= limit
     # Pair adjacent affine headers inside the saved/restored DMEM scratch.
     # Verify each branch delay, DMA extent, load and loop.
-    at(0x0fc, 0x32480010, 0x15000004, 0x35040a00, 0x02402825,
+    at(0x0fc, 0x3b180010, 0x17000004, 0x37040a00, 0x02402825,
        0x0c0007d1, 0x2406001f, 0xc8902000, 0x26520010)
     # The previous row is read only by DMA until the fence. Header
     # reads and the final restore can use the one remaining queue slot.
@@ -418,37 +418,38 @@ def projection_cache(words):
         # Any single or packed dual run publishes a contiguous count of
         # at most 240 rows; the last odd pair reads one unused header.
         for count in range(1, 241):
-            for start in range(0, min(count, 7), 2):
+            for start in range(min(count, 9)):
                 packed = (start << 12) | (count - start)
                 assert packed & 255 == count - start
                 assert packed >> 8 == start * 16
-                assert (begin + (packed >> 8)) % 32 == 0
                 assert end + ((packed >> 8) << 4) + (packed & 255) * 256 == end + count * 256
-            dma = []
-            for row in range(count):
-                ptr = begin + row * 16
-                half = ptr & 16
-                if not half:
-                    dma.append(ptr)
-                    assert ptr % 32 == 0 and ptr + 32 <= end
-                assert dma[-1] + half == ptr
-                assert 0xa00 + half + 16 <= 0xa20
-            assert len(dma) == (count + 1) // 2
-            assert dma[-1] + 32 - (begin + count * 16) == (count & 1) * 16
+                dma, half = [], 16
+                for row in range(start, count):
+                    ptr = begin + row * 16
+                    half ^= 16
+                    if not half:
+                        dma.append(ptr)
+                        assert ptr % 16 == 0 and ptr + 32 <= end
+                    assert dma[-1] + half == ptr
+                    assert 0xa00 + half + 16 <= 0xa20
+                assert len(dma) == (count - start + 1) // 2
+                assert dma[-1] + 32 - (begin + count * 16) == ((count - start) & 1) * 16
 
     # Clear map tags to zero and character tags to FFFF.
     at(0x050, 0x4a0e73ac, 0x240909a0, 0x24100a20, 0x4a0e736b,
        0xe92d200c, 0x25290010, 0x1530fffd, 0xe92e2013,
-       0x2417807f, 0x24150a4e, 0x2407ffff, 0x24180007)
+       0x2417807f, 0x24150a4e, 0x2407ffff, 0x24180010)
     tags = range(0x9a0, 0xa20, 16)
     assert [v + 192 for v in tags] == list(range(0xa60, 0xae0, 16))
     assert [v + 16 + 304 for v in tags] == list(range(0xae0, 0xb60, 16))
-    at(0x31c, 0x01764823, 0x1137002c, 0x00097203, 0x000e58c0,
-       0x01695821, 0x316b03ff, 0x000b68c2, 0x81a80ae0,
-       0x33e60fe0, 0x00063102, 0x110e000d, 0x916f0601)
-    at(0x34c, 0x25640600, 0x31257ff8, 0x40840000, 0x02852821,
-       0x40850800, 0x40981000, 0xa1ae0ae0, 0x40083000,
-       0x1500fffe, 0x33e60fe0, 0x916f0601)
+    at(0x31c, 0x01764823, 0x1137002c, 0x33e60fe0, 0x00097203,
+       0x000e58c0, 0x01695821, 0x316b03ff, 0x000b68c2,
+       0x81a80ae0, 0x916f0601, 0x00063102, 0x150e0016, 0x94c609da)
+    at(0x3a4, 0x25640600, 0x31257ff8, 0x40840000, 0x02852821,
+       0x40850800, 0x40801000, 0xa1ae0ae0, 0x40083000,
+       0x1500fffe, 0, 0x1000ffe0, 0x916f0601)
+    # The RSP rounds an encoded transfer length of zero up to eight.
+    assert (0 | 7) + 1 == 8
     # A map line has eight bytes. The slot and signed tag together
     # must name a unique line even for the first and last pages.
     seen = {}
@@ -482,7 +483,7 @@ def projection_cache(words):
     at(0x1f0, 0x4b6f5168)
     at(0x28c, 0x4b0f0a84)
     at(0x2b8, 0x1780ffc4)
-    at(0x380, 0x15e70003, 0x31ee004f, 0x03e00008, 0x02c65821,
+    at(0x350, 0x15e70003, 0x31ee004f, 0x03e00008, 0x02c65821,
        0x91ce0a88, 0x000f29c0, 0x02852821, 0x95c80a70,
        0x000eb180, 0x26d60100, 0x110f0008, 0x01e03825,
        0x40960000, 0x40850800, 0x40991000, 0xa5cf0a70,
@@ -520,13 +521,14 @@ def gather_links(code, slot):
     # On a map change, mask out the 32-byte IMEM segment, scale it down
     # and read the current pixel offset from the A30 halfword array.
     decode = (0x33e60fe0, 0x00063102, 0x94c609da)
-    # Hits and misses use the delay-slot load and the reload at 0x374,
-    # respectively. The exterior branch substitutes character zero.
-    assert words[0x33c // 4:0x344 // 4] == decode[:2]
-    assert words[0x370 // 4] == decode[0]
-    assert words[0x3d4 // 4:0x3e0 // 4] == (decode[0], 0x1000ffe7, 0x00007825)
-    assert words[0x378 // 4:0x380 // 4] == decode[1:]
-    for offset, target in ((0x320, 0x3d4), (0x344, 0x37c), (0x3d8, 0x378)):
+    # All lookups mask the link in the exterior branch delay slot.
+    # A miss keeps the lane halfword and reloads the character after DMA.
+    assert words[0x324 // 4] == decode[0]
+    assert words[0x344 // 4] == words[0x3d4 // 4] == decode[1]
+    assert words[0x34c // 4] == decode[2]
+    assert words[0x340 // 4] == words[0x3d0 // 4] == 0x916f0601
+    assert words[0x3dc // 4] == 0x00007825
+    for offset, target in ((0x320, 0x3d4), (0x348, 0x3a4), (0x3cc, 0x350), (0x3d8, 0x34c)):
         assert offset + 4 + 4 * signed(words[offset // 4], 16) == target
     calls = [i for i, op in enumerate(words) if op >> 26 == 1 and op >> 16 & 31 == 16]
     assert len(calls) == 8

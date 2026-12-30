@@ -115,7 +115,7 @@ def trial(pair, rows, first, slot, busy, sel, case, ordinal, lease=0):
             and sel == 0
             and lease == slot + 8
         )
-        prefix = min(6, 2 * (busy - 1)) if assistable else 0
+        prefix = min(8, busy - 1) if assistable else 0
         out0 = event + 0x8000
         if prefix:
             c.allowed.append((out0, 256 * prefix))
@@ -124,7 +124,7 @@ def trial(pair, rows, first, slot, busy, sel, case, ordinal, lease=0):
         # this completed queue's unavailable-to-consumer header reservation.
         c.execute(s["rsp_wait"], s["half_install"])
         c.watch = False
-        assert c.halted and c.polls == c.busy + 1 + int(assistable and prefix < 6), (
+        assert c.halted and c.polls == c.busy + 1 + int(assistable and prefix < 8), (
             busy,
             c.polls,
             prefix,
@@ -162,7 +162,7 @@ def trial(pair, rows, first, slot, busy, sel, case, ordinal, lease=0):
                     truth[:12],
                 )
                 assert sorted((a, n) for a, n, v in early if a >= out0 and a < event + 0x18000) == [
-                    (a, 4) for a in range(out0, out0 + prefix * 256, 4)
+                    (a, 8) for a in range(out0, out0 + prefix * 256, 8)
                 ]
         else:
             assert not any(event <= a < event + 0x18000 for a, n, v in early) or case == "range"
@@ -271,6 +271,7 @@ def main(left, right):
         for i, (n, busy, slot, sel, permit, case) in enumerate(
             [
                 (177, 22, 0, 0, 8, "good"),
+                *((177, p, 4, 0, 12, "good") for p in range(2, 10)),
                 (177, 4, 4, 0, 12, "good"),
                 (134, 4, 0, 0, 12, "good"),
                 (177, 1, 4, 0, 12, "good"),
@@ -300,7 +301,7 @@ def main(left, right):
             ]
             stages += trial(pair, rows, 6, slot, busy, sel, case, count, permit)
             count += 1
-    assert count == 140 and stages > 0
+    assert count == 148 and stages > 0
     print("PASS", count, "staged", stages, flush=True)
 
 

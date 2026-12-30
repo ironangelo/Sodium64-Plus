@@ -20,22 +20,23 @@ These are **gameplay measurements on an original NTSC Nintendo 64** with an Expa
 
 | Game | Gameplay route | Visual / Audio accuracy | FPS | Build |
 | --- | --- | --- | ---: | --- |
-| Super Mario World | Yoshi's Island 2, running and jumping | Not measured / Not measured | **60.16** | [Control runs][dispatch] |
-| Donkey Kong Country | Jungle Hijinxs | Not measured / Not measured | **60.13** | [Control runs][dispatch] |
-| The Legend of Zelda: A Link to the Past | Leaving Link's house into the storm | Not measured / Not measured | **60.05** | [Control runs][dispatch] |
-| Super Metroid | Vertical shaft beyond the blue floor hatch | 100% (4 frames) / Not measured | **60.02** | [Control runs][dispatch] |
-| Super Mario Kart | Mario Circuit 1, single-player race | 100% (4 frames) / Not measured | **60.06** | [CPU, sound and sprites][dispatch] |
-| F-Zero | Mute City I race | 96.87% (1 frame) / Not measured | **59.95** | [CPU, sound and sprites][dispatch] |
-| Pilotwings | Early flight | Not measured / Not measured | **60.06** | [CPU, sound and sprites][dispatch] |
+| Super Mario World | Yoshi's Island 2, running and jumping | Not measured / Not measured | **60.10** | [Control runs][cadence] |
+| Donkey Kong Country | Jungle Hijinxs | Not measured / Not measured | **60.06** | [Control runs][cadence] |
+| The Legend of Zelda: A Link to the Past | Leaving Link's house into the storm | Not measured / Not measured | **60.11** | [Control runs][cadence] |
+| Super Metroid | Vertical shaft beyond the blue floor hatch | 100% (4 frames) / Not measured | **60.02** | [Control runs][cadence] |
+| Super Mario Kart | Mario Circuit 1, single-player race | 100% (4 frames) / Not measured | **60.06** | [Mode 7 renderer][handoff] |
+| F-Zero | Mute City I race | 96.87% (1 frame) / Not measured | **60.05** | [Mode 7 renderer][handoff] |
+| Pilotwings | Early flight | Not measured / Not measured | **60.05** | [Mode 7 renderer][handoff] |
 
 [103]: https://github.com/ironangelo/Sodium64-Plus/pull/103
-[dispatch]: docs/HARDWARE_RESULTS.md#cpu-dispatch-sound-and-sprite-lists
+[cadence]: docs/HARDWARE_RESULTS.md#control-games-after-the-mode-7-update
+[handoff]: docs/HARDWARE_RESULTS.md#mode-7-rows-and-textures
 
 **Visual scores cover only the frames counted in the table.** They measure exact color matches across the full SNES picture. Kart needed a different menu input to start the same single-player race. The F-Zero sample comes before the first turn, where the racing lines diverge. The *Super Metroid* score comes from [#103][103] on the earlier game revision. Unscored routes lack a verified comparison with an independent SNES reference.
 
 Audio accuracy requires a synchronized SNES recording. We checked digital samples and DSP state across Sodium64+ builds. An independent audio comparison is still pending.
 
-These averages cover specific scenes. In both runs, *Super Mario Kart* and *Pilotwings* presented every frame on consecutive refreshes after the first image. *F-Zero* repeated one frame in the first run and none in the second. The other four games each had one timed run per build. Their slowest 60-frame windows and repeat counts are in the [hardware results][dispatch]. The longer *Pilotwings* route last measured on #106 averaged 47.61 FPS.
+Each route in the table delivered a frame on every refresh after the first image. We timed each [Mode 7 route][handoff] twice and each [control route][cadence] once. The rotating *Pilotwings* title went from 46.65 to 60.14 FPS over frames 100–600. These results cover the listed intervals. The longer flight last measured on #106 averaged 47.61 FPS.
 
 See [frame ranges, input sequences, comparisons and limitations](docs/HARDWARE_RESULTS.md#tested-games-and-performance).
 

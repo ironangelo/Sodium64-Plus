@@ -529,7 +529,7 @@ dma_block_done:
     move a0, t2
 dma_fixed_entry:
     j dma_fixed_route
-    nop
+    andi t1, t0, 0x17 // Allow mode 0 with incrementing or fixed source.
 .popsection
 
 write_hdmaen: // a1: value
@@ -657,29 +657,30 @@ DMA_REG a2axh,   a2abx+2,  2, 0x1C
 DMA_REG ntrlx,   ntrlx,    4, 7
 DMA_REG unusedx, unusedx,  4, 7
 
-// A synchronous, incrementing-source MDMA mode-0 channel to a single VRAM
-// byte port has no observable intermediate guest registers. Leave all other
-// mappings and remapped VRAM on the scalar path. Preserve the source TLB
+// A synchronous mode-0 transfer to one VRAM port cannot interleave with
+// another guest operation. Advancing sources must stay within WRAM. A
+// stationary source may also use an ordinary mapped page. Preserve all TLB
 // reads (including page refill behavior), guest cycles, per-byte dirty tags,
 // the selected port increment, and 15-bit VMADD wrap. One semaphore acquire
 // per channel is already used for normal paired VRAM DMA above.
 .pushsection keep.data.dma_fixed_vram,"aw",@progbits
 .balign 4
 dma_fixed_route:
-    bnez t0, dma_fixed_fallback
+    bnez t1, dma_fixed_fallback
     nop
     lbu t6, bbadx(t9)
     addiu t7, t6, -0x18
     sltiu t6, t7, 2
     beqz t6, dma_fixed_fallback
-    nop
-    sll t0, t9, 2
-    lw a0, a1tbx(t0)
-    lhu t2, dastbx + 2(t0)
-    sltiu t0, t2, 16
+    sll t1, t9, 2
+    lw a0, a1tbx(t1)
+    lhu t6, dastbx + 2(t1)
+    sltiu t0, t6, 16
     bnez t0, dma_fixed_scalar // includes zero (65536 bytes)
-    andi t1, a0, 0xFFFF
-    addu t1, t1, t2
+    srl t1, a0, 13
+    beqz s2, dma_check_mapped // fixed A-bus address, one page for all reads
+    andi t0, a0, 0xFFFF
+    addu t1, t0, t6
     addiu t1, t1, -1
     srl t0, a0, 17
     beq t0, 0x3F, dma_fixed_bank_end
@@ -691,11 +692,16 @@ dma_fixed_route:
 dma_fixed_bank_end:
     bnez t0, dma_fixed_scalar
     nop
+.globl dma_fixed_trans
+dma_fixed_trans:
     lw t0, vram_trans
     bnez t0, dma_fixed_scalar
     nop
     // t7=0 low / 1 high. The increment and byte offset are fixed for this
-    // entire synchronous channel; neither register is modified by WRAM reads.
+    // entire synchronous channel. A ROM refill can overwrite t0..t3.
+    // a2 may hold the second byte of a CPU MEM_WRITE16 to $420B/$420C.
+    // a1 is restored from dma_stack on return. Keep the current
+    // VMADD in a1 and remaining length in t6 across the actual byte reads.
     la t1, vram_incl
     addu t1, t1, t7
     lbu t4, (t1)
@@ -706,22 +712,22 @@ dma_fixed_wait:
     bnez t0, dma_fixed_wait
     nop
     sw zero, 0x001C(t1)
-    lhu t1, vmadd
+    lhu a1, vmadd
 dma_fixed_byte:
     lbu v0, (a0)
-    sll t3, t1, 1
+    sll t3, a1, 1
     addu t0, t3, t5
     sb v0, vram(t0)
     srl t3, t3, 6
     li t0, 0x1F
     sb t0, vram_table(t3)
-    addu t1, t1, t4
-    andi t1, t1, 0x7FFF
-    addiu a0, a0, 1
-    addiu t2, t2, -1
-    bnez t2, dma_fixed_byte
+    addu a1, a1, t4
+    andi a1, a1, 0x7FFF
+    addu a0, a0, s2
+    addiu t6, t6, -1
+    bnez t6, dma_fixed_byte
     addi s5, s5, -RAM_CYCLE
-    sh t1, vmadd
+    sh a1, vmadd
     addiu t2, t7, 0x18
     j dma_block_done
     nop
