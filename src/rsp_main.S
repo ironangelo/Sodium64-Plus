@@ -288,16 +288,18 @@ hcomp_cgram_return:
 
 init_cache:
     // Initialize values for building the object cache
-    li t8, 239 + 16
+    // FB_OFFSET is 8 or 16, so this is 255 minus twice the offset.
     sll t0, t0, 1
-    sub t8, t8, t0 // Y-bound
+    xori t8, t0, 255 // Y-bound
     li t7, 0x3000 // Priority
 
 next_priority:
     // Reset indices for the next object priority
     li t6, TILE_TABLE + 0x200 // Cache index
-    b start_cache
     move t9, v1 // OAM index
+start_cache:
+    addi t9, t9, -4
+    andi t9, t9, 0x1FC
 
 cache_object:
     // Read object data and skip if it doesn't match the current priority
@@ -355,16 +357,16 @@ cache_object:
 
 cache_next:
     // Move to the next object until finished
-    beq t9, v1, finish_cache
-start_cache:
-    addi t9, t9, -4
-    b cache_object
-    andi t9, t9, 0x1FC
+    bne t9, v1, start_cache
+    addi t0, zero, -1
 
 finish_cache:
-    // Mark the end of the cache list
-    addi t0, zero, -1
+    // The exact list end is known before the full priority DMA.
+    // Store one only if no object advanced the initial cursor.
     sw t0, (t6)
+    srl t5, t7, 12
+    sltiu t0, t6, TILE_TABLE + 0x201
+    sb t0, OBJ_EMPTY_FLAGS(t5)
 
     // DMA the current priority's cache list to RDRAM
     li a0, TILE_TABLE + 0x200
@@ -957,14 +959,24 @@ draw_obj:
     lw ra, CACHE_RETS + 4
 
 start_objects:
-    // DMA the current priority's object cache list from RDRAM
+    // Recreate the empty list's terminator locally. A zero flag
+    // always takes the full read, including all 128-object lists.
+    // The unwindowed path keeps t8 negative through the DMA helper.
+    // Priority three also refreshes the scratch tail for the next
+    // OAM rebuild, even if its logical list is empty.
+    sb zero, OBJ_EMPTY_FLAGS + 3
+    lbu t0, OBJ_EMPTY_FLAGS(a3)
     li a0, TILE_TABLE + 0x200
+    li t8, -1
+    bnez t0, obj_list_ready
+    sw t8, 0(a0)
     lw a1, CACHE_PTRS + 16
     sll t0, a3, 9
     add a1, a1, t0
     jal dma_read
     li a2, 0x1FF
 
+obj_list_ready:
     // Preserve the current combined Main/Sub screen-enable contract, but use
     // exact W1/W2 selection and OBJ OR/AND/XOR/XNOR logic when enabled.
     lhu t0, TSW // And TMW
@@ -980,14 +992,6 @@ start_objects:
     lbu t2, WIN_COUNT
     beqz t2, obj_windows_done
     li t8, 0
-    b obj_window_segment
-    nop
-
-obj_no_windows:
-    // Negative bound index marks the unwindowed fast path at list completion.
-    b obj_restart_objects
-    li t8, -1
-
 obj_window_segment:
     // Restrict RDP drawing to the current visible OBJ span while preserving
     // this section's Y bounds. RDP scissoring clips boundary-crossing tiles
@@ -1016,24 +1020,24 @@ obj_window_segment:
     jal rdp_send
     li a1, RDP_TILE
 
+obj_no_windows:
 obj_restart_objects:
     b next_object
     li a3, TILE_TABLE + 0x200 // Cache index
 
 check_object:
-    // Get the object's coordinates and size
+    // A lower starting line is enough to rule out intersection.
+    // Keep both original inclusive comparisons, including wrapped Y.
     sra s8, t0, 7 // Y-coordinate
-    sra s2, t1, 7 // X-coordinate
+    sgt t6, s8, k1
+    bnez t6, next_object
     andi t3, t1, 0x1E
-    lbu s0, OBJ_SIZES + 0(t3) // X-size
     lbu s1, OBJ_SIZES + 1(t3) // Y-size
-
-    // Skip the object if it doesn't intersect with the current section
+    sra s2, t1, 7 // X-coordinate
     add t4, s8, s1
     slt t5, t4, k0
-    sgt t6, s8, k1
-    or t5, t5, t6
     bnez t5, next_object
+    lbu s0, OBJ_SIZES + 0(t3) // X-size
 
     // Get the OAM index and read object data
     sll t9, t0, 2
@@ -1191,8 +1195,6 @@ next_object:
     addi t8, t8, 2
     sll t2, t2, 1
     bne t8, t2, obj_window_segment
-    nop
-
 obj_windows_done:
     // Restore this section's full scissor bounds before later layers render.
     li a0, RDP_FILL

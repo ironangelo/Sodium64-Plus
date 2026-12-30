@@ -392,13 +392,21 @@ def projection_cache(words):
         assert rows_end == queue + 0x17000
         assert rows_end + 0x720 + 0x320 == rows_end + 0xa40 <= limit
     # Pair adjacent affine headers inside the saved/restored DMEM scratch.
-    # The line entry moved back by two previously unused instructions; its
-    # exact branch delay, DMA extent, load and loop remain audited.
-    at(0x100, 0x32480010, 0x15000004, 0x35040a00, 0x02402825,
+    # Verify each branch delay, DMA extent, load and loop.
+    at(0x0fc, 0x32480010, 0x15000004, 0x35040a00, 0x02402825,
        0x0c0007d1, 0x2406001f, 0xc8902000, 0x26520010)
-    at(0x2d0, 0x2631ffff, 0x1620ff8a, 0x26730100)
-    assert 0x104 + 4 + 4 * signed(words[0x104 // 4], 16) == 0x118
-    assert 0x2d4 + 4 + 4 * signed(words[0x2d4 // 4], 16) == 0x100
+    # The previous row is read only by DMA until the fence. Header
+    # reads and the final restore can use the one remaining queue slot.
+    at(0x2c0, 0x40800000, 0x40930800, 0x240600ff, 0x40861800,
+       0x2631ffff, 0x1620ff89, 0x26730100, 0x900c00ff, 0xca142004)
+    at(0x1bc, 0x40083000, 0x1500fffe, 0x2419007f)
+    assert 0x1c0 + 4 + 4 * signed(words[0x1c0 // 4], 16) == 0x1bc
+    at(0x098, 0x3c0b0070, 0x356b8000)
+    at(0x0ac, 0xac0b0a4c)
+    # 8000 at A4E is compared to the unsigned, unflagged map key.
+    assert all(v != 0x8000 for v in (*range(0, 0x8000, 2), 0x7f))
+    assert 0x100 + 4 + 4 * signed(words[0x100 // 4], 16) == 0x114
+    assert 0x2d4 + 4 + 4 * signed(words[0x2d4 // 4], 16) == 0xfc
     # Both halves are free: map cache ends at A00 and the next vector
     # scratch begins at A20. Existing character banks remain disjoint.
     assert 0x600 + 0x400 == 0xa00
@@ -429,10 +437,12 @@ def projection_cache(words):
             assert dma[-1] + 32 - (begin + count * 16) == (count & 1) * 16
 
     # Clear map tags to zero and character tags to FFFF.
-    at(0x050, 0x4a0e73ac, 0x24090ae0, 0x240a0b60, 0x4a0e736b,
-       0xe92d2078, 0x25290010, 0x152afffd, 0xe92e207f,
-       0x2417807f, 0x24150a4e, 0x2407ffff, 0x24180007,
-       0x24100a20)
+    at(0x050, 0x4a0e73ac, 0x240909a0, 0x24100a20, 0x4a0e736b,
+       0xe92d200c, 0x25290010, 0x1530fffd, 0xe92e2013,
+       0x2417807f, 0x24150a4e, 0x2407ffff, 0x24180007)
+    tags = range(0x9a0, 0xa20, 16)
+    assert [v + 192 for v in tags] == list(range(0xa60, 0xae0, 16))
+    assert [v + 16 + 304 for v in tags] == list(range(0xae0, 0xb60, 16))
     at(0x31c, 0x01764823, 0x1137002c, 0x00097203, 0x000e58c0,
        0x01695821, 0x316b03ff, 0x000b68c2, 0x81a80ae0,
        0x33e60fe0, 0x00063102, 0x110e000d, 0x916f0601)
@@ -462,7 +472,7 @@ def projection_cache(words):
     # stores twice each slot index. The last six use the upper bank.
     # Read the packed lane seed at EA8 and apply the prefix only to
     # input and output pointers, after computing the fixed spill area.
-    at(0x0b4, 0xca0f2002, 0xc8123055, 0x000c4202, 0x02489021,
+    at(0x0b0, 0xca0f2002, 0xc8123055, 0x000c4202, 0x02489021,
        0x00084100, 0x02689821, 0x4b9874ea, 0xea142004,
        0x4b92936c, 0xea12340d, 0x3c081012, 0x35082a2c, 0xac080a90,
        0xac080ad4, 0xea0d3415, 0x3c082e30, 0x35083234, 0xac080a94, 0xac080ad0)
@@ -498,7 +508,7 @@ def projection_cache(words):
         assert lookup[0xa88 + (tile & 0x4f)] != lookup[0xa88 + ((tile + 64) & 0x4f)]
 
     # Broadcast lane seven after the comparison and preserve it across LRV.
-    at(0x1a8, 0x4a0c2b21, 0x4a113b67, 0x4be5732a)
+    at(0x1a0, 0x4a0c2b21, 0x4a113b67, 0x4be5732a)
     at(0x27c, 0xea052003, 0xcaac2801)
     at(0x298, 0x4a0c2b21, 0xc9740380, 0x4a113b67, 0xea072001, 0x4be5732a)
 

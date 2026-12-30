@@ -167,6 +167,7 @@ voice_test:
     beqz t1, voice_gap
     lhu t1, %lo(VOICE_STEP)(v0)
     lhu t0, %lo(VOICE_PITCH)(v0)
+.Lvoice_step_ready:
     bne t1, gp, mask_pitch
     lhu t9, %lo(VOICE_PHASE)(v0)
     // No envelope callbacks on ordinary samples. Only a due callback
@@ -204,35 +205,39 @@ load_sample:
     // Advance once per active voice, after all its state has been read.
     // Scheduled envelopes may have changed the active mask in sp.
 skip_sample:
+    // Issue the first product before advancing the lane. Neither branch
+    // reads its result until four independent instructions have issued.
     mult t0, t2
     addiu t6, t6, 1
     srl t9, sp, t6
     addiu v0, v0, 16
-    mflo t1
     beq t2, t3, same_volume
+    mflo t1
     sra t1, t1, 14
-    mult t0, t3
     addu t5, t5, t1
+    // Use the second product's latency for exactly the next lane test.
+    // Read the step for every lane, including the terminal one. Only
+    // active lanes can load the pitch. Both sums precede any callback.
+    mult t0, t3
     andi t1, t9, 1
+    beqz t1, .Lright_gap
+    lhu t1, %lo(VOICE_STEP)(v0)
+    lhu t0, %lo(VOICE_PITCH)(v0)
     mflo t2
     sra t2, t2, 14
-    b voice_test
+    b .Lvoice_step_ready
     addu t4, t4, t2
 same_volume:
+    sra t1, t1, 14
     addu t5, t5, t1
     addu t4, t4, t1
     b voice_test
     andi t1, t9, 1
-
-check_noise:
-    srl t0, a0, t6
-    andi t0, t0, 1
-    beqz t0, load_sample
-    lui t0, %hi(noise_sample)
-    lh t0, %lo(noise_sample)(t0)
-    lh t2, %lo(VOICE_LEFT)(v0)
-    b skip_sample
-    lh t3, %lo(VOICE_RIGHT)(v0)
+.Lright_gap:
+    mflo t2
+    sra t2, t2, 14
+    b voice_gap
+    addu t4, t4, t2
 
 voice_gap:
     bnez t9, next_voice
@@ -315,8 +320,8 @@ brr_range_invalid:
     li t1, 8
 
 decode_samples:
-    // Get the address of the voice's sample buffer
-    addiu v1, v0, %lo(VOICE_SAMPLE_BUFFER)
+    // Start at the first write. History is at offsets -6 and -4.
+    addiu v1, v0, %lo(VOICE_LAST)
 
     // Configure things based on the BRR block header. Reuse ARAM high part.
     sh t0, %lo(VOICE_BRR_ADDR)(v0)
@@ -353,7 +358,7 @@ dsp_brr_second_wrap:
     .set push
     .set noat
     beqz t3, brr_range_slow
-    move $1, v1
+    addiu $1, v1, -6
     .set pop
 brr_range_ready:
 brr_group_dispatch:
@@ -376,10 +381,10 @@ brr_range_slow:
     // voice pointer and all scheduler registers keep their existing ABI.
 .macro BRR_GROUP kind
 .if \kind >= 1
-    lh s1, 0(v1)
+    lh s1, -6(v1)
 .endif
 .if \kind >= 2
-    lh t9, 2(v1)
+    lh t9, -4(v1)
 .endif
 .if \kind == 2
     // Carry the older history term exactly: floor(q/16)-q.
@@ -392,12 +397,12 @@ brr_range_slow:
     sra t3, t3, 4
     subu t9, t3, t9
 .endif
-    // Every voice buffer is aligned8. Descend6/4/2/0 and restore its original
-    // base before the observer; no fourth scratch register is borrowed.
-    addiu v1, v1, 6
+    // Descend through offsets 6/4/2/0 and restore the original base.
 .Lbrr_group_next\@:
     sra t0, s0, 28
+.if \kind < 2
     sll s0, s0, 4
+.endif
     sll t0, t0, t1
 .if \kind == 1
     addu t0, t0, s1
@@ -436,15 +441,14 @@ brr_range_slow:
     sll t7, t0, 17
     sra s1, t7, 17
 .else
-    // Filters 2/3 can exceed signed16 and must saturate before signed15 wrap.
-    sll t3, t0, 16
-    sra t3, t3, 16
-    beq t0, t3, .Lbrr_group_clamped\@
+    // A signed 15-bit result also fits signed 16 bits. Only check the
+    // wider limit when wrapping changes the value. Shift the packed BRR
+    // nibbles exactly once on both paths, before committing this sample.
     sll t7, t0, 17
-    sra t7, t0, 31
-    nor t7, t7, zero
-.Lbrr_group_clamped\@:
     sra s1, t7, 17
+    bne t0, s1, .Lbrr_check_wide\@
+    sll s0, s0, 4
+.Lbrr_store\@:
 .endif
 .if \kind >= 1
     // Store the wrapped sample directly to the register that owns the
@@ -460,14 +464,35 @@ brr_range_slow:
     .set pop
     b mix_sample
     addiu v1, v1, 2
-    .space 4
-    // Unreachable padding preserves all fixed filter and following PCs.
-.if \kind == 0
-    .space 32
-.elseif \kind == 1
-    .space 28
+.if \kind >= 2
+.Lbrr_check_wide\@:
+    // A signed 16-bit result needs only the wrap already computed in s1.
+    // Otherwise saturate to -32768 or 32767, which wrap to 0 or -1.
+    sll t3, t0, 16
+    sra t3, t3, 16
+    beq t0, t3, .Lbrr_store\@
+    nop
+    sra t7, t0, 31
+    nor t7, t7, zero
+    b .Lbrr_store\@
+    move s1, t7
 .else
     .space 8
+    // Keep filter and following PCs fixed.
+.if \kind == 0
+    // Cold noise path in the old padding. All BRR filter PCs stay fixed.
+check_noise:
+    srl t0, a0, t6
+    andi t0, t0, 1
+    beqz t0, load_sample
+    lui t0, %hi(noise_sample)
+    lh t0, %lo(noise_sample)(t0)
+    lh t2, %lo(VOICE_LEFT)(v0)
+    b skip_sample
+    lh t3, %lo(VOICE_RIGHT)(v0)
+.elseif \kind == 1
+    .space 28
+.endif
 .endif
 .endm
 

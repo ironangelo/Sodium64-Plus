@@ -507,26 +507,41 @@ apu_call: // CALL op
 
     // Emit code to jump and push the old program counter to the stack
     EMIT_OP OR(S0, ZERO, A0)
-    EMIT_OP ANDI(A0, S2, 0xFF)
-    EMIT_OP ORI(A0, A0, 0x100)
-    la t0, apu_write8_jit
-    jal emit_jal
+    b emit_push_pc
     nop
-    li t0, ORI(A1, ZERO, 0)
-    srl t2, a0, 8
-    jal emit_op
-    or t0, t0, t2
-    EMIT_OP ADDI(A0, A0, -1)
-    la t0, apu_write8_jit
-    jal emit_jal
-    nop
-    li t0, ORI(A1, ZERO, 0)
-    andi t2, a0, 0xFF
-    jal emit_op
-    or t0, t0, t2
-    EMIT_OP ADDI(S2, S2, -2)
-    j finish_block
-    nop
+
+// CALL, TCALL and PCALL store the return high byte at 0100..01FF,
+// then the low byte at 00FF..01FE. At the lower boundary FF is the
+// unhandled write port. Both bytes and both page epochs still commit
+// in bus order, even within one tag. v1 is the live apu_count base.
+jit_push_pc:
+    andi a0, s2, 0xFF
+    ori a0, a0, 0x100
+    srl t0, a1, 8
+    lui t2, %hi(apu_ram)
+    addu t2, t2, a0
+    sb t0, %lo(apu_ram)(t2)
+    srl t1, a0, 6
+    sll t1, t1, 2
+    addu t1, v1, t1
+    lw t0, %lo(SPC_TAGS)(t1)
+    addi a0, a0, -1
+    addi t0, t0, 1
+    sw t0, %lo(SPC_TAGS)(t1)
+    addi s3, s3, -APU_CYCLE
+    addiu t2, t2, -1
+    sb a1, %lo(apu_ram)(t2)
+    srl t1, a0, 6
+    sll t1, t1, 2
+    addu t1, v1, t1
+    lw t0, %lo(SPC_TAGS)(t1)
+    andi a1, a1, 0xFF
+    addi t0, t0, 1
+    sw t0, %lo(SPC_TAGS)(t1)
+    addi s3, s3, -APU_CYCLE
+    jr ra
+    addi s2, s2, -2
+    .space 20
 
 .align 5
 apu_tcall1: // TCALL n
@@ -560,26 +575,9 @@ apu_tcall1: // TCALL n
     EMIT_OP OR(S0, S0, T0)
 
     // Emit code to push the old program counter to the stack
-    EMIT_OP ANDI(A0, S2, 0xFF)
-    EMIT_OP ORI(A0, A0, 0x100)
-    la t0, apu_write8_jit
-    jal emit_jal
+    b emit_push_pc
     nop
-    li t0, ORI(A1, ZERO, 0)
-    srl t2, a0, 8
-    jal emit_op
-    or t0, t0, t2
-    EMIT_OP ADDI(A0, A0, -1)
-    la t0, apu_write8_jit
-    jal emit_jal
-    nop
-    li t0, ORI(A1, ZERO, 0)
-    andi t2, a0, 0xFF
-    jal emit_op
-    or t0, t0, t2
-    EMIT_OP ADDI(S2, S2, -2)
-    j finish_block
-    nop
+    .space 124
 
 .align 5
 apu_pcall: // PCALL uu
@@ -603,26 +601,24 @@ apu_pcall: // PCALL uu
     or t0, t0, t2
 
     // Emit code to push the old program counter to the stack
-    EMIT_OP ANDI(A0, S2, 0xFF)
-    EMIT_OP ORI(A0, A0, 0x100)
-    la t0, apu_write8_jit
-    jal emit_jal
+emit_push_pc:
+    // Retain the original eight-word reservation and count both bus
+    // cycles at compile time. The second is counted by emit_jal_guest_bus.
+    addiu a2, a2, -(8 - 2) * 4
+    bgeu a1, a2, reset_buffer
+    nop
+    lw t1, jit_block_cycles
+    addiu t1, t1, 1
+    sw t1, jit_block_cycles
+    la t0, jit_push_pc
+    jal emit_jal_guest_bus
     nop
     li t0, ORI(A1, ZERO, 0)
-    srl t2, a0, 8
     jal emit_op
-    or t0, t0, t2
-    EMIT_OP ADDI(A0, A0, -1)
-    la t0, apu_write8_jit
-    jal emit_jal
-    nop
-    li t0, ORI(A1, ZERO, 0)
-    andi t2, a0, 0xFF
-    jal emit_op
-    or t0, t0, t2
-    EMIT_OP ADDI(S2, S2, -2)
+    or t0, t0, a0
     j finish_block
     nop
+    .space 48
 
 .align 5
 apu_ret: // RET
