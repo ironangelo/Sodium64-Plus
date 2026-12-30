@@ -577,7 +577,11 @@ apu_tcall1: // TCALL n
     // Emit code to push the old program counter to the stack
     b emit_push_pc
     nop
+#ifndef SODIUM64_REMOTE
+    // Preserve the game layout. The standalone USB bench needs this
+    // space before page-aligned SRAM for the larger host-built bridge.
     .space 124
+#endif
 
 .align 5
 apu_pcall: // PCALL uu
@@ -618,7 +622,9 @@ emit_push_pc:
     or t0, t0, a0
     j finish_block
     nop
+#ifndef SODIUM64_REMOTE
     .space 48
+#endif
 
 .align 5
 apu_ret: // RET
