@@ -196,13 +196,11 @@ cpu_beq: // BEQ disp8
 
 .align 5
 cpu_jsr: // JSR nnnn
-    // Update the stack pointer
-    lhu s0, stack_ptr
-    addi s0, s0, -2
-    sh s0, stack_ptr
-
-    // Push the PC+2 to the stack
+    // Update the stack pointer and push PC+2
+    lhu s0, %lo(stack_ptr)(s2)
     addi a1, s7, 2
+    addi s0, s0, -2
+    sh s0, %lo(stack_ptr)(s2)
     MEM_WRITE16 1(s0)
 
     // Set the PC to the 16-bit immediate value
@@ -211,6 +209,7 @@ cpu_jsr: // JSR nnnn
     and s7, s7, t0
     j cpu_execute
     add s7, s7, v0
+    .space 8
 
 .align 5
 cpu_jmpx: // JMP (nnnn,X)
@@ -346,8 +345,7 @@ cpu_rtl: // RTL
 .align 5
 cpu_rts: // RTS
     // Pop the PC+1 from the stack
-    la s1, stack_ptr
-    lhu s0, (s1)
+    lhu s0, %lo(stack_ptr)(s2)
     MEM_READ16 1(s0)
     addi t0, v0, 1
     lui t1, 0xFFFF
@@ -357,7 +355,8 @@ cpu_rts: // RTS
     // Update the stack pointer
     addi t0, s0, 2
     j cpu_execute
-    sh t0, (s1)
+    sh t0, %lo(stack_ptr)(s2)
+    .space 8
 
 // Keep the flag handlers clear of the mapped DMA loop.
 .subsection 3

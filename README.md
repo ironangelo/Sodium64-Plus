@@ -20,23 +20,22 @@ These are **gameplay measurements on an original NTSC Nintendo 64** with an Expa
 
 | Game | Gameplay route | Visual / Audio accuracy | FPS | Build |
 | --- | --- | --- | ---: | --- |
-| Super Mario World | Yoshi's Island 2, running and jumping | Not measured / Not measured | **60.06** | [#107][107] |
-| Donkey Kong Country | Jungle Hijinxs | Not measured / Not measured | **60.10** | [#107][107] |
-| The Legend of Zelda: A Link to the Past | Leaving Link's house into the storm | Not measured / Not measured | **60.10** | [#107][107] |
-| Super Metroid | Vertical shaft beyond the blue floor hatch | 100% (4 frames) / Not measured | **60.00** | [#103][103] |
-| Super Mario Kart | Mario Circuit 1, single-player race | 100% (4 frames) / Not measured | **59.78** | [Sprite transfers][rows] |
-| F-Zero | Mute City I race | 96.87% (1 frame) / Not measured | **59.44** | [Sprite transfers][rows] |
-| Pilotwings | Early flight | Not measured / Not measured | **60.02** | [Sprite transfers][rows] |
+| Super Mario World | Yoshi's Island 2, running and jumping | Not measured / Not measured | **60.16** | [Control runs][dispatch] |
+| Donkey Kong Country | Jungle Hijinxs | Not measured / Not measured | **60.13** | [Control runs][dispatch] |
+| The Legend of Zelda: A Link to the Past | Leaving Link's house into the storm | Not measured / Not measured | **60.05** | [Control runs][dispatch] |
+| Super Metroid | Vertical shaft beyond the blue floor hatch | 100% (4 frames) / Not measured | **60.02** | [Control runs][dispatch] |
+| Super Mario Kart | Mario Circuit 1, single-player race | 100% (4 frames) / Not measured | **60.06** | [CPU, sound and sprites][dispatch] |
+| F-Zero | Mute City I race | 96.87% (1 frame) / Not measured | **59.95** | [CPU, sound and sprites][dispatch] |
+| Pilotwings | Early flight | Not measured / Not measured | **60.06** | [CPU, sound and sprites][dispatch] |
 
 [103]: https://github.com/ironangelo/Sodium64-Plus/pull/103
-[107]: https://github.com/ironangelo/Sodium64-Plus/pull/107
-[rows]: docs/HARDWARE_RESULTS.md#reducing-sprite-transfers-and-mode-7-frame-time
+[dispatch]: docs/HARDWARE_RESULTS.md#cpu-dispatch-sound-and-sprite-lists
 
-**Visual scores cover only the frames counted in the table.** They measure exact color matches across the full SNES picture. Kart needed a different menu input to start the same single-player race. The F-Zero sample comes before the first turn, where the racing lines diverge. Other unscored routes lack a matching game state or camera position.
+**Visual scores cover only the frames counted in the table.** They measure exact color matches across the full SNES picture. Kart needed a different menu input to start the same single-player race. The F-Zero sample comes before the first turn, where the racing lines diverge. The *Super Metroid* score comes from [#103][103] on the earlier game revision. Unscored routes lack a verified comparison with an independent SNES reference.
 
 Audio accuracy requires a synchronized SNES recording. We checked digital samples and DSP state across Sodium64+ builds. An independent audio comparison is still pending.
 
-These averages cover specific scenes. They can hide brief slowdowns or repeated frames. *Super Metroid* rounds from 59.995 FPS, with 299 new images presented over 300 refreshes. Both new *Pilotwings* runs presented all 400 frames without a repeated refresh. *F-Zero* repeated five times per run, down from 15 in the paired #119 controls. The original #119 measurement recorded 14 repeats. *Super Mario Kart* repeated twice per run. The longer *Pilotwings* route last measured on #106 averaged 47.61 FPS.
+These averages cover specific scenes. In both runs, *Super Mario Kart* and *Pilotwings* presented every frame on consecutive refreshes after the first image. *F-Zero* repeated one frame in the first run and none in the second. The other four games each had one timed run per build. Their slowest 60-frame windows and repeat counts are in the [hardware results][dispatch]. The longer *Pilotwings* route last measured on #106 averaged 47.61 FPS.
 
 See [frame ranges, input sequences, comparisons and limitations](docs/HARDWARE_RESULTS.md#tested-games-and-performance).
 
@@ -74,7 +73,7 @@ Use the D-pad in the menu to toggle the optional FPS counter. The counter alone 
 
 ## Compatibility and limitations
 
-- This emulator is experimental. Complex Mode 7 scenes, color math, windows and timing-sensitive effects can still show errors, including intermittent track corruption. The measured *F-Zero* race follows a different trajectory from the SNES reference. The two measured Mode 7 racing routes above and some scenes in *A Link to the Past* still run below native speed. Other demanding scenes can also slow down.
+- This emulator is experimental. Complex Mode 7 scenes, color math, windows and timing-sensitive effects can still show errors, including intermittent track corruption. In *F-Zero*, the measured race follows a different trajectory from the SNES reference and still has an occasional repeat. Other scenes, including parts of *A Link to the Past*, can also slow down.
 - DSP-1 support is partial. Super FX, Super FX 2 and SA-1 support is planned.
 - The public build has no save states. Cartridge SRAM saving depends on your game and flashcart setup. Keep backups.
 - PAL and NTSC have different target refresh rates. Most tests use NTSC. Analog audio quality and controller-to-screen latency have limited test coverage.
