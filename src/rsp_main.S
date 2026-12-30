@@ -1519,36 +1519,23 @@ window_selected_done:
     xori t8, a2, 1
     xor t4, t4, t8
 
-    // Find the next transition coordinate > current start, using 256 as end.
-    lbu t8, WHX + 0
-    sltu t2, t0, t8
-    beqz t2, window_next_w1r
+    // Next transition after t0. Left edges start at L, right edges
+    // finish at R+1. A reversed or coincident edge cannot push t1 back.
     li t1, 256
-    move t1, t8
-window_next_w1r:
-    lbu t8, WHX + 1
-    addi t8, t8, 1
-    sltu t2, t0, t8
+    li t2, 3
+window_edge:
+    lbu t8, WHX(t2)
+    andi t3, t2, 1
+    addu t8, t8, t3
+    sltu t3, t0, t8
+    beqz t3, window_step
     sltu t3, t8, t1
-    and t2, t2, t3
-    beqz t2, window_next_w2l
-    lbu t3, WHX + 2
-    move t1, t8
-window_next_w2l:
-    sltu t2, t0, t3
-    sltu t8, t3, t1
-    and t2, t2, t8
-    beqz t2, window_next_w2r
-    lbu t8, WHX + 3
-    move t1, t3
-window_next_w2r:
-    addi t8, t8, 1
-    sltu t2, t0, t8
-    beqz t2, window_emit
-    sltu t2, t8, t1
-    beqz t2, window_emit
+    beqz t3, window_step
     nop
     move t1, t8
+window_step:
+    bgtz t2, window_edge
+    addiu t2, t2, -1
 
 window_emit:
     beqz t4, window_advance
@@ -1556,7 +1543,6 @@ window_emit:
 
     // Merge adjacent true segments split by irrelevant/reversed endpoints.
     beqz t7, window_new_span
-    nop
     lbu t2, -1(t6)
     addi t3, t2, 1
     beq t3, t0, window_extend
@@ -1578,6 +1564,26 @@ window_spans_done:
     jr ra
     sb t7, WIN_COUNT
 
+
+// Share the resident setup across Mode 7 renderer loads. The second
+// half of the 128-byte map scratch is private to this tile pass. Keys
+// are indexed by output position, independent of the map alignment.
+// v25 contains 0x100 in every lane, outside all byte-sized tile IDs.
+mode7_setup:
+    li t5, SCRN_DATA + 64
+    sqv $v25, 0, 0x00, t5
+    sqv $v25, 0, 0x10, t5
+    sqv $v25, 0, 0x20, t5
+    sqv $v25, 0, 0x30, t5
+    addi t5, s2, 877
+    sltiu t5, t5, 1755
+    addi t6, s6, 877
+    sltiu t6, t6, 1755
+    and t5, t5, t6
+    addi t5, t5, -1
+    or t5, t5, s4
+    jr ra
+    or t5, t5, s5
 
 multiply: // a0: multiplicand, a1: multiplier - v0: product
     // Multiply 2 16-bit values to get a 32-bit value

@@ -531,10 +531,9 @@ m7_advance:
     b m7_done
     nop
 m7_stage_ready:
-    // Take whole pairs from the start of a wrapped affine run while
-    // SP is busy. These rows can traverse many more tiles than the
-    // near end of a perspective plane. The SP still starts on a
-    // 32-byte header pair. Phase -1 - 4*k records k complete rows.
+    // Take one leading row at a time while the SP is still busy.
+    // The SP pairs headers relative to the first unrendered row.
+    // Phase -1 - 4*k records k complete rows.
     bnez s8, m7_finish_stage
     li s3, -1
     subu t0, s1, s0
@@ -549,12 +548,12 @@ m7_stage_ready:
     bne t1, t2, m7_finish_stage
     move s7, s6
     la s5, vram
-    li s2, 6
-m7_share_pair:
+    li s2, 8
+m7_share_poll:
     lw t0, 0xa4040010
     andi t0, t0, 1
     bnez t0, m7_finish_stage
-    nop
+    move s0, s4
     // Read the very same packed headers as the SP. Each endpoint has
     // already passed the signed 16.16 guard. Keep all eight fractional
     // bits below an integer pixel, dropping only the constant zero byte.
@@ -567,10 +566,8 @@ m7_share_row:
     sra t5, t1, 16
     sll t7, t1, 16
     sra t7, t7, 16
-    move s0, s4
-    addiu s4, s4, 256
     bnez t5, m7_share_general
-    move s8, s4
+    addiu s4, s4, 256
     // X fixed. Hoist both X contributions out of the texel loop.
     srl t6, t2, 10
     andi t6, t6, 254
@@ -591,12 +588,15 @@ m7_share_vertical:
     addu t1, t1, t0
     lbu t1, 0(t1)
     addu t3, t3, t7
-    sll v0, v0, 8
+    dsll v0, v0, 8
     or v0, v0, t1
     .endr
+    // Two groups of four fill one aligned uncached doubleword.
+    andi t0, s0, 4
+    beqz t0, m7_share_vertical
     addiu s0, s0, 4
-    bne s0, s8, m7_share_vertical
-    sw v0, -4(s0)
+    bne s0, s4, m7_share_vertical
+    sd v0, -8(s0)
     b m7_share_next
     nop
 m7_share_general:
@@ -619,19 +619,19 @@ m7_share_general:
     lbu t1, 0(t1)
     addu t2, t2, t5
     addu t3, t3, t7
-    sll v0, v0, 8
+    dsll v0, v0, 8
     or v0, v0, t1
     .endr
+    // Two groups of four fill one aligned uncached doubleword.
+    andi t0, s0, 4
+    beqz t0, m7_share_general
     addiu s0, s0, 4
-    bne s0, s8, m7_share_general
-    sw v0, -4(s0)
+    bne s0, s4, m7_share_general
+    sd v0, -8(s0)
 m7_share_next:
     addiu s2, s2, -1
-    andi t0, s2, 1
-    bnez t0, m7_share_row
+    bnez s2, m7_share_poll
     addiu s3, s3, -4
-    bnez s2, m7_share_pair
-    nop
 m7_finish_stage:
     lui t1, %hi(m7_phase)
     b m7_cleanup
@@ -853,45 +853,49 @@ m7_project:
     andi t1, t1, 1023
     subu t0, t0, a0
     subu t1, t1, a1
-    mult t0, t5
+    // Compute the three cross terms first. Keep the low six bits
+    // cleared per product, including on the general path.
+    mult t0, t7
     li a2, -64
     sll t2, t2, 8
     sll t3, t3, 8
-    mflo a0
-    and a0, a0, a2
-    addu t2, t2, a0
-    mult t0, t7
-    addiu a3, t4, 1
-    sll t0, t5, 16
     mflo a1
     and a1, a1, a2
     addu t3, t3, a1
     mult t1, t6
     addiu s5, s5, 16
     addiu t4, t4, 1
+    or a3, t5, t8
     mflo a0
     and a0, a0, a2
     addu t2, t2, a0
-    mult t1, t8
+    mult t4, t6
+    sll a0, t5, 16
     andi a1, t7, 0xffff
-    or t0, t0, a1
-    mflo a1
-    and a1, a1, a2
-    addu t3, t3, a1
-    mult a3, t6
-    dsll32 t0, t0, 0
-    or t0, t0, t9
+    or a0, a0, a1
+    dsll32 a0, a0, 0
+    or a0, a0, t9
+    sd a0, 8(s7)
     mflo a0
     and a0, a0, a2
     addu t2, t2, a0
-    mult a3, t8
-    sd t0, 8(s7)
+    // If both diagonal coefficients are zero, all three remaining
+    // contributions vanish. Both paths check the full endpoints.
+    beqz a3, m7_endpoints
+    sll a0, t5, 8
+    mult t0, t5
+    mflo a1
+    and a1, a1, a2
+    addu t2, t2, a1
+    mult t1, t8
     mflo a1
     and a1, a1, a2
     addu t3, t3, a1
-    // Publish origin, step and exterior mask. For a signed 16.16
-    // interpolation, both endpoints must fit in the integer part.
-    sll a0, t5, 8
+    mult t4, t8
+    mflo a1
+    and a1, a1, a2
+    addu t3, t3, a1
+m7_endpoints:
     sll a1, t7, 8
     subu a0, a0, t5
     subu a1, a1, t7

@@ -104,8 +104,8 @@ clear_tags:
     li s7, -32641 // Sign-extended exterior descriptor 807F
     li s5, 0xa4e
     li a3, -1
-    // Map DMA length minus one. The character length fits at row entry.
-    li t8, 7
+    // Track the two halves relative to the first unrendered row.
+    li t8, 16
     li t0, 0x20000010
     li t1, 0x0002007f
     li t2, 0x3f80000e
@@ -142,15 +142,15 @@ clear_tags:
     li t0, 0x2e303234
     sw t0, 0xa94
     sw t0, 0xad0
-    // Each handed header arena starts on a 32-byte boundary.
+    // Each handed header arena starts on a 16-byte boundary.
     // Cache adjacent 16-byte headers in A00..A1F: the second row
     // reuses the upper half. A final odd row may read one extra
     // unused header within the reserved 8 KiB producer arena.
     .org 0xfc
 line:
-    andi t0, s2, 16
-    bnez t0, header_ready
-    ori a0, t0, 0xa00
+    xori t8, t8, 16
+    bnez t8, header_ready
+    ori a0, t8, 0xa00
     move a1, s2
     .word 0x0c0007d1 // jal dma_read
     li a2, 31
@@ -313,6 +313,7 @@ fetch:
     // Undo the delay-slot addition to recover the signed map key.
     subu t1, t3, s6
     beq t1, s7, exterior
+    andi a2, ra, 0xfe0
     sra t6, t1, 8
     // The low seven bits of the signed tag are the row number.
     // Add it to the line index modulo 128, preserving the byte offset.
@@ -321,31 +322,14 @@ fetch:
     andi t3, t3, 0x3ff
     srl t5, t3, 3
     lb t0, 0xae0(t5)
-    andi a2, ra, 0xfe0
+    // Nothing is in flight. On a hit, use this byte immediately.
+    // A miss reloads the byte after DMA while keeping the lane offset.
+    lbu t7, 0x601(t3)
     srl a2, a2, 4
-    beq t0, t6, character
-    // No map DMA is live. A miss discards this byte and reloads it
-    // only after the transfer completes. SP addresses ignore bits 0..2.
-    lbu t7, 0x601(t3)
-    addiu a0, t3, 0x600
-    andi a1, t1, 0x7ff8
-    mtc0 a0, COP0_DMA_SPADDR
-    addu a1, s4, a1
-    mtc0 a1, COP0_DMA_RAMADDR
-    mtc0 t8, COP0_DMA_READ
-    sb t6, 0xae0(t5)
-1:
-    mfc0 t0, COP0_DMA_BUSY
-    bnez t0, 1b
-    andi a2, ra, 0xfe0
-    lbu t7, 0x601(t3)
+    bne t0, t6, fetch_map
 character_offset:
-    // On a hit the offset was computed during the map tag load.
-    // Links 157c 1598 15b4 15d0 15ec 1608 1624 1640 select offsets
-    // A30..A3E. The linked row test checks every branch and its delay slot.
-    srl a2, a2, 4
-character:
     lhu a2, (0xa30 - 0x56)(a2)
+character:
     // Return directly when the previous character is still selected.
     bne t7, a3, select_character
     andi t6, t7, 0x4f
@@ -371,8 +355,22 @@ select_character:
 return_texel:
     jr ra
     addu t3, s6, a2
+fetch_map:
+    addiu a0, t3, 0x600
+    andi a1, t1, 0x7ff8
+    mtc0 a0, COP0_DMA_SPADDR
+    addu a1, s4, a1
+    mtc0 a1, COP0_DMA_RAMADDR
+    mtc0 zero, COP0_DMA_READ // Length 0..7 encodes one eight-byte line.
+    sb t6, 0xae0(t5)
+1:
+    mfc0 t0, COP0_DMA_BUSY
+    bnez t0, 1b
+    nop
+    b character
+    lbu t7, 0x601(t3)
 exterior:
-    andi a2, ra, 0xfe0
+    srl a2, a2, 4
     b character_offset
     move t7, zero
 

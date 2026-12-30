@@ -564,19 +564,10 @@ draw_mode7_impl:
     sub t0, t0, t2
     sub t1, t1, t3
     sll t3, t3, 8
+    // Clear the position keys for every new section and check whether
+    // the independent axes fit four source tiles (floor(24*256/7)).
+    jal mode7_setup
     addi t4, s1, 1
-
-    // Use exact scaling only if the entire span fits four source tiles.
-    // Seven steps may cover at most 24 texels plus the starting tile.
-    // floor(24 * 256 / 7) = 877. Wider 16-pixel spans use |A| <= 256.
-    addi t5, s2, 877
-    sltiu t5, t5, 1755
-    addi t6, s6, 877
-    sltiu t6, t6, 1755
-    and t5, t5, t6
-    addi t5, t5, -1
-    or t5, t5, s4
-    or t5, t5, s5
     bnez t5, mode7_origin
     li t6, -1
 
@@ -644,14 +635,13 @@ mode7_width:
     sltiu t0, t0, 0x200
 
     // Determine mode 7 tile height from the lower section bound
-    sub a3, k1, t4 // t4 = first line + 1
-    bltu a3, 7, calc_bounds
+    sub a0, k1, t4 // t4 = first line + 1
+    bltu a0, 7, calc_bounds
     addi t7, t0, 3 // Width shift
-    li a3, 7
+    li a0, 7
 
 calc_bounds:
     // Calculate the min and max X-offsets within a mode 7 tile
-    move a0, a3
     jal multiply
     move a1, s4
     jal min_max
@@ -660,7 +650,6 @@ calc_bounds:
     sw v1, MODE7_BOUNDS + 4
 
     // Calculate the min and max Y-offsets within a mode 7 tile
-    move a0, a3
     jal multiply
     move a1, s6
     jal min_max
@@ -671,9 +660,9 @@ calc_bounds:
 
 draw_row7:
     // Recalculate bounds if the tile height can be reduced
-    sub a3, k1, s1
-    addi a3, a3, -1
-    bltu a3, 7, calc_bounds
+    sub a0, k1, s1
+    addi a0, a0, -1
+    bltu a0, 7, calc_bounds
 
 bounds_skip:
     // X in framebuffer coordinates, including the left border
@@ -706,13 +695,11 @@ next_tile7:
     add t3, t0, t8
     sra t0, t3, 11
     sub v0, t0, s8
+    // Keep zero-based last indices, also used by the strided DMA.
     blt v0, 4, calc_tofs
-    addi v0, v0, 1
-    li v0, 4 // Max
-
-calc_tofs:
-    // First source tile along T, in signed tile coordinates
     lw t0, MODE7_BOUNDS + 8
+    li v0, 3
+calc_tofs:
     add t4, t0, t9
     sra gp, t4, 11 // Offset T
 
@@ -722,13 +709,9 @@ calc_tofs:
     sra t0, t5, 11
     sub v1, t0, gp
     blt v1, 4, check_wrap
-    addi v1, v1, 1
-    li v1, 4 // Max
-
-check_wrap:
-    // Check if areas out of bounds should be empty
-    // TODO: handle this better and use screen flip bits
     lbu t0, M7SEL
+    li v1, 3
+check_wrap:
     li t1, 0x80 // Empty
     andi t6, t0, 0xC0
     bne t6, t1, set_texels
@@ -747,7 +730,7 @@ set_texels:
     // 128 texels per tile row. The low four bits of the final
     // texel index stay at 0xf, so only the upper halfword changes.
     sll t1, v1, 3
-    addiu t1, t1, 0xff
+    addiu t1, t1, 0x107
     sh t1, RDP_TILE7 + 20
 
     // Update the RDP texture parameters with current coordinates
@@ -767,61 +750,71 @@ set_texels:
     // Set some values for loading BG entries
     li a0, SCRN_DATA
     lw t1, VRAM_ADDRS
-    li a2, 0x7
     move t5, v1
-
-    // Calculate offsets for the texture's first tile row
     sll t2, gp, 8
-    sll t3, s8, 1
 
-    // Four two-byte map entries per aligned eight-byte DMA. Only omit
-    // the second half when all requested IDs fit in the first half.
-    andi a3, s8, 3
-    addu a3, a3, v0
-    sltiu a3, a3, 5
+    // Each line needs at most four entries. The aligned read can start
+    // three entries earlier. Inside the map a 16-byte line covers both
+    // halves. Require even the fourth row to be inside the map.
+    sltiu a3, s8, 124
+    sltiu t0, gp, 125
+    and a3, a3, t0
+    beqz a3, entry_row
+    li a2, 7
+    // RD_LEN = (256 - 16) << 20 | (height - 1) << 12 | (16 - 1).
+    lui a2, 0x0F00
+    ori a2, a2, 15
+    sll t0, v1, 12
+    addu a2, a2, t0
 
 entry_row:
+    // Rebuild X on each row. The second half advances it by eight,
+    // which leaves the low three offset bits below unchanged.
+    sll t3, s8, 1
     // Always fetch the first half; preserve the original row stride.
     jal mode7_read
     sra t4, t2, 15
-    bnez a3, row_advance
+    bnez a3, map_ready
     addi a0, a0, 0x8
     jal mode7_read
     addi t3, t3, 0x8
-    addi t3, t3, -0x8
-row_advance:
     // Move to the next row and loop until complete.
     addi t2, t2, 0x100
     addi t5, t5, -1
-    bnez t5, entry_row
+    bgez t5, entry_row
     addi a0, a0, 0x8
 
+map_ready:
     // Set some values for building the texture
     andi a3, t3, 0x6 // DMA offset
     move t5, v0 // Row width
     sll t3, v1, 8 // Texture size
 
 next_subrow:
-    // Move to the next row within the texture
-    addi v1, v1, -1
-
 next_subtile:
-    // Move to the next tile within the texture
-    addi v0, v0, -1
-
     // Get the BG entry for the current tile
     sll t0, v0, 1
     sll t2, v1, 4
     add t0, t0, t2
-    add t0, t0, a3
-    lbu t6, SCRN_DATA + 1(t0)
+    add t2, t0, a3
+    lbu t6, SCRN_DATA + 1(t2)
 
-    // Load the tile's character data from VRAM
-    li a0, CHAR_DATA
+    // Same output cell and character since its last store. The VRAM
+    // snapshot is immutable and nothing else writes the output cells
+    // inside one layer. Keep the full texture DMA and RDP list below.
+    lhu t2, SCRN_DATA + 64(t0)
+    beq t2, t6, subtile_done
+    sh t6, SCRN_DATA + 64(t0)
+
+    // Within one texture the VRAM base is fixed and only a miss
+    // replaces v00..v07. On entry a0 points past the map rows in
+    // DMEM (>255), so even character zero must be fetched first.
+    li a2, 0x7F
+    beq t6, a0, store_subtile
     sll t0, t6, 7
     add a1, t1, t0
     jal dma_read
-    li a2, 0x7F
+    li a0, CHAR_DATA
 
     // Copy the character data into vector registers
     lqv $v00, 0, 0x00, a0
@@ -832,7 +825,9 @@ next_subtile:
     lqv $v05, 0, 0x50, a0
     lqv $v06, 0, 0x60, a0
     lqv $v07, 0, 0x70, a0
+    move a0, t6
 
+store_subtile:
     // Get the tile's texture offset
     sll t0, v0, 3
     sll t2, v1, 8
@@ -847,11 +842,14 @@ next_subtile:
     spv $v05, 0, 0xA0, t0
     spv $v06, 0, 0xC0, t0
 
-    // Loop through tiles until the texture is complete
-    bnez v0, next_subtile
     spv $v07, 0, 0xE0, t0
+subtile_done:
+    addi v0, v0, -1
+    bgez v0, next_subtile
+    nop
+    addi v1, v1, -1
+    bgez v1, next_subrow
     move v0, t5
-    bnez v1, next_subrow
 
     // DMA the texture to alternating RDRAM locations
     li a0, TEXTURE
@@ -861,7 +859,7 @@ next_subtile:
     add a1, a1, t0
     sw a1, RDP_TILE7 + 4
     jal dma_write
-    addi a2, t3, -1
+    addi a2, t3, 255
 
     // Run the RDP to draw a tile
     li a0, RDP_TILE7
@@ -1477,41 +1475,29 @@ window_two_done:
 window_selected_done:
     xori t8, a2, 1
     xor t4, t4, t8
-    lbu t8, WHX + 0
-    sltu t2, t0, t8
-    beqz t2, window_next_w1r
+
+    // Next transition after t0. Left edges start at L, right edges
+    // finish at R+1. A reversed or coincident edge cannot push t1 back.
     li t1, 256
-    move t1, t8
-window_next_w1r:
-    lbu t8, WHX + 1
-    addi t8, t8, 1
-    sltu t2, t0, t8
+    li t2, 3
+window_edge:
+    lbu t8, WHX(t2)
+    andi t3, t2, 1
+    addu t8, t8, t3
+    sltu t3, t0, t8
+    beqz t3, window_step
     sltu t3, t8, t1
-    and t2, t2, t3
-    beqz t2, window_next_w2l
-    lbu t3, WHX + 2
-    move t1, t8
-window_next_w2l:
-    sltu t2, t0, t3
-    sltu t8, t3, t1
-    and t2, t2, t8
-    beqz t2, window_next_w2r
-    lbu t8, WHX + 3
-    move t1, t3
-window_next_w2r:
-    addi t8, t8, 1
-    sltu t2, t0, t8
-    beqz t2, window_emit
-    sltu t2, t8, t1
-    beqz t2, window_emit
+    beqz t3, window_step
     nop
     move t1, t8
+window_step:
+    bgtz t2, window_edge
+    addiu t2, t2, -1
 
 window_emit:
     beqz t4, window_advance
     addi t8, t1, -1
     beqz t7, window_new_span
-    nop
     lbu t2, -1(t6)
     addi t3, t2, 1
     beq t3, t0, window_extend
@@ -1533,6 +1519,26 @@ window_spans_done:
     jr ra
     sb t7, WIN_COUNT
 
+
+// Share the resident setup across Mode 7 renderer loads. The second
+// half of the 128-byte map scratch is private to this tile pass. Keys
+// are indexed by output position, independent of the map alignment.
+// v25 contains 0x100 in every lane, outside all byte-sized tile IDs.
+mode7_setup:
+    li t5, SCRN_DATA + 64
+    sqv $v25, 0, 0x00, t5
+    sqv $v25, 0, 0x10, t5
+    sqv $v25, 0, 0x20, t5
+    sqv $v25, 0, 0x30, t5
+    addi t5, s2, 877
+    sltiu t5, t5, 1755
+    addi t6, s6, 877
+    sltiu t6, t6, 1755
+    and t5, t5, t6
+    addi t5, t5, -1
+    or t5, t5, s4
+    jr ra
+    or t5, t5, s5
 
 multiply: // a0: multiplicand, a1: multiplier - v0: product
     // Multiply 2 16-bit values to get a 32-bit value
