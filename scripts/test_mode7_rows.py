@@ -250,7 +250,8 @@ def affine_rows(cpu, s, latch):
         io = [(AFFINE_COUNT, 4, 0)]
         if result == 'render':
             io += [(0x4040000, 4, 0x13a8), (0x4040004, 4, s['rsp_zrows_text_start']),
-                   (0x4040008, 4, 999), (AFFINE_COUNT, 4, len(rows))]
+                   (0x4040008, 4, 999), (0x4000ea8, 4, 0x00010203),
+                   (0x4000eac, 4, 0x04050607), (AFFINE_COUNT, 4, len(rows))]
         assert [w for w in cpu.memory_writes if w[0] >= 0x4000000] == io
         expected = bytearray(sections)
         commands = b''
@@ -376,7 +377,7 @@ def projection_cache(words):
     # Drain the previous display list before borrowing command memory.
     # Save the extra 800 bytes in the common IMEM prefix, spill DMEM,
     # restore DMEM, restore the saved bytes, then reload that prefix.
-    at(0x008, 0x8c120ea0, 0x01808825, 0x8c140bd8, 0x26526000, 0x26532000,
+    at(0x008, 0x8c120ea0, 0x319100ff, 0x8c140bd8, 0x26526000, 0x26532000,
        0x40085800, 0x31080740, 0x1500fffd, 0x341ef000, 0x03d3f021,
        0x24041000, 0x27c50720, 0x0c0007d1, 0x2406031f,
        0x24040440, 0x03c02825, 0x0c0007c3, 0x24060a3f)
@@ -409,6 +410,12 @@ def projection_cache(words):
         # Any single or packed dual run publishes a contiguous count of
         # at most 240 rows; the last odd pair reads one unused header.
         for count in range(1, 241):
+            for start in range(0, min(count, 7), 2):
+                packed = (start << 12) | (count - start)
+                assert packed & 255 == count - start
+                assert packed >> 8 == start * 16
+                assert (begin + (packed >> 8)) % 32 == 0
+                assert end + ((packed >> 8) << 4) + (packed & 255) * 256 == end + count * 256
             dma = []
             for row in range(count):
                 ptr = begin + row * 16
@@ -425,20 +432,21 @@ def projection_cache(words):
     at(0x050, 0x4a0e73ac, 0x24090ae0, 0x240a0b60, 0x4a0e736b,
        0xe92d2078, 0x25290010, 0x152afffd, 0xe92e207f,
        0x2417807f, 0x24150a4e, 0x2407ffff, 0x24180007,
-       0x2419007f, 0x24100a20)
-    at(0x31c, 0x01764823, 0x1137002c, 0x00097142, 0x31ce03f8,
-       0x01c95821, 0x316b03ff, 0x000b68c2, 0x81a80ae0,
-       0x00097203, 0x33e60fe0, 0x110e000c, 0x916f0601)
+       0x24100a20)
+    at(0x31c, 0x01764823, 0x1137002c, 0x00097203, 0x000e58c0,
+       0x01695821, 0x316b03ff, 0x000b68c2, 0x81a80ae0,
+       0x33e60fe0, 0x00063102, 0x110e000d, 0x916f0601)
     at(0x34c, 0x25640600, 0x31257ff8, 0x40840000, 0x02852821,
        0x40850800, 0x40981000, 0xa1ae0ae0, 0x40083000,
-       0x1500fffe, 0, 0x916f0601)
+       0x1500fffe, 0x33e60fe0, 0x916f0601)
     # A map line has eight bytes. The slot and signed tag together
     # must name a unique line even for the first and last pages.
     seen = {}
     for key in range(0, 0x8000, 2):
         descriptor = signed(key | 0x8000, 16)
         assert descriptor != signed(0x807f, 16)
-        offset = (descriptor + ((descriptor >> 5) & 0x3f8)) & 0x3ff
+        offset = (descriptor + ((descriptor >> 8) << 3)) & 0x3ff
+        assert offset == (descriptor + ((descriptor >> 5) & 0x3f8)) & 0x3ff
         slot = ((key >> 3) + (key >> 8)) & 127
         # The SP DMA address selects an aligned eight-byte line. Retain
         # the low bits of the scalar address for the interleaved map byte.
@@ -452,26 +460,42 @@ def projection_cache(words):
 
     # LPV builds lanes 0..7 shifted by eight. SPV at element 8
     # stores twice each slot index. The last six use the upper bank.
-    at(0x0b8, 0x3c080001, 0x35080203, 0x3c090405, 0x35290607,
-       0xac080a50, 0xac090a54, 0xca0f2002, 0xca123006,
-       0x4a1294d4, 0x4b9374ea, 0xea142004, 0xea123412,
-       0x3c081012, 0x35082a2c, 0xac080ab8, 0x3c082e30, 0x35083234, 0xac080abc)
-    at(0x380, 0x15e70003, 0x31ee000f, 0x03e00008, 0x02c65821,
-       0x91ce0ab0, 0x000f29c0, 0x02852821, 0x95c80a70,
+    # Read the packed lane seed at EA8 and apply the prefix only to
+    # input and output pointers, after computing the fixed spill area.
+    at(0x0b4, 0xca0f2002, 0xc8123055, 0x000c4202, 0x02489021,
+       0x00084100, 0x02689821, 0x4b9874ea, 0xea142004,
+       0x4b92936c, 0xea12340d, 0x3c081012, 0x35082a2c, 0xac080a90,
+       0xac080ad4, 0xea0d3415, 0x3c082e30, 0x35083234, 0xac080a94, 0xac080ad0)
+    # The seed and the lookahead both write v10. The loop starts just
+    # after the seed, reads v10 at stage 4 and only then reuses it.
+    at(0x1c4, 0x2419007f, 0x4b0f0a84)
+    at(0x1f0, 0x4b6f5168)
+    at(0x28c, 0x4b0f0a84)
+    at(0x2b8, 0x1780ffc4)
+    at(0x380, 0x15e70003, 0x31ee004f, 0x03e00008, 0x02c65821,
+       0x91ce0a88, 0x000f29c0, 0x02852821, 0x95c80a70,
        0x000eb180, 0x26d60100, 0x110f0008, 0x01e03825,
        0x40960000, 0x40850800, 0x40991000, 0xa5cf0a70,
        0x40083000, 0x1500fffe, 0, 0x03e00008, 0x02c65821)
     table = [(i << 8) >> 7 for i in range(8)] + list(bytes.fromhex("10122a2c2e303234"))
+    alternate = [2 * (i ^ 4) for i in range(8)] + table[12:] + table[8:12]
+    lookup = {0xa88 + i: v for i, v in enumerate(table)}
+    lookup.update({0xac8 + i: v for i, v in enumerate(alternate)})
+    assert max(lookup) < 0xae0
     slots = {}
     for tile in range(256):
-        key = tile & 15
-        entry = table[key]
+        key = (tile & 15) ^ ((tile >> 4) & 4)
+        entry = lookup[0xa88 + (tile & 0x4f)]
+        assert entry == table[key]
         assert entry % 2 == 0 and 0xa70 + entry + 1 < 0xab0
+        assert all(0xa70 + entry + off not in lookup for off in (0, 1))
         base = 0x100 + (entry << 6)
         assert base == (0x100 + key * 128 if key < 10 else 0xb80 + (key - 10) * 128)
         assert 0x100 <= base <= 0x580 or 0xb80 <= base <= 0xe00
         assert slots.setdefault(entry, key) == key
     assert len(slots) == 16
+    for tile in range(192):
+        assert lookup[0xa88 + (tile & 0x4f)] != lookup[0xa88 + ((tile + 64) & 0x4f)]
 
     # Broadcast lane seven after the comparison and preserve it across LRV.
     at(0x1a8, 0x4a0c2b21, 0x4a113b67, 0x4be5732a)
@@ -488,10 +512,11 @@ def gather_links(code, slot):
     decode = (0x33e60fe0, 0x00063102, 0x94c609da)
     # Hits and misses use the delay-slot load and the reload at 0x374,
     # respectively. The exterior branch substitutes character zero.
-    assert words[0x340 // 4] == decode[0]
+    assert words[0x33c // 4:0x344 // 4] == decode[:2]
+    assert words[0x370 // 4] == decode[0]
     assert words[0x3d4 // 4:0x3e0 // 4] == (decode[0], 0x1000ffe7, 0x00007825)
     assert words[0x378 // 4:0x380 // 4] == decode[1:]
-    for offset, target in ((0x320, 0x3d4), (0x344, 0x378), (0x3d8, 0x378)):
+    for offset, target in ((0x320, 0x3d4), (0x344, 0x37c), (0x3d8, 0x378)):
         assert offset + 4 + 4 * signed(words[offset // 4], 16) == target
     calls = [i for i, op in enumerate(words) if op >> 26 == 1 and op >> 16 & 31 == 16]
     assert len(calls) == 8

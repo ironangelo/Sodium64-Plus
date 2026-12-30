@@ -24,13 +24,13 @@ These are **gameplay measurements on an original NTSC Nintendo 64** with an Expa
 | Donkey Kong Country | Jungle Hijinxs | Not measured / Not measured | **60.10** | [#107][107] |
 | The Legend of Zelda: A Link to the Past | Leaving Link's house into the storm | Not measured / Not measured | **60.10** | [#107][107] |
 | Super Metroid | Vertical shaft beyond the blue floor hatch | 100% (4 frames) / Not measured | **60.00** | [#103][103] |
-| Super Mario Kart | Mario Circuit 1, single-player race | 100% (4 frames) / Not measured | **59.78** | [Shared rows][rows] |
-| F-Zero | Mute City I race | 96.87% (1 frame) / Not measured | **57.66** | [Shared rows][rows] |
-| Pilotwings | Early flight | Not measured / Not measured | **60.04** | [Shared rows][rows] |
+| Super Mario Kart | Mario Circuit 1, single-player race | 100% (4 frames) / Not measured | **59.75** | [Row pairs][rows] |
+| F-Zero | Mute City I race | 96.87% (1 frame) / Not measured | **58.38** | [Row pairs][rows] |
+| Pilotwings | Early flight | Not measured / Not measured | **60.10** | [Row pairs][rows] |
 
 [103]: https://github.com/ironangelo/Sodium64-Plus/pull/103
 [107]: https://github.com/ironangelo/Sodium64-Plus/pull/107
-[rows]: docs/HARDWARE_RESULTS.md#sharing-mode-7-rows-between-cpu-and-rsp
+[rows]: docs/HARDWARE_RESULTS.md#rendering-the-first-mode-7-rows-in-pairs
 
 **Visual scores cover only the frames counted in the table.** They measure exact color matches across the full SNES picture. Kart needed a different menu input to start the same single-player race. The F-Zero sample comes before the first turn, where the racing lines diverge. Other unscored routes lack a matching game state or camera position.
 
