@@ -2,7 +2,7 @@
 
 [Back to Sodium64+](../README.md) · [Validation methods](VALIDATION.md) · [Roadmap](ROADMAP.md)
 
-This archive preserves measurements and development history through the [shared Mode 7 renderer](#sharing-mode-7-rows-between-cpu-and-rsp). The [gameplay table](../README.md#tested-games-and-performance) identifies the build for each result.
+This archive preserves measurements and development history through the [Mode 7 row pairs](#rendering-the-first-mode-7-rows-in-pairs). The [gameplay table](../README.md#tested-games-and-performance) identifies the build for each result.
 
 ## Tested games and performance
 
@@ -80,6 +80,33 @@ For F-Zero, an earlier test established a five-frame offset by the Grand Prix cl
 The other routes have partial comparisons. Mario's timer and score disagree within the level. Donkey Kong's camera and lives display differ. At frame 4080 Link is standing in one capture and still in bed in the other. In Pilotwings, the altimeters read 299 and 300 feet at frame 3500, then 240 and 245 at 3900. These samples cannot isolate rendering differences.
 
 **Audio method.** The current N64 test exports a circular buffer of 2,048 stereo PCM sample pairs, the write position, active voices and 128 DSP registers. An independent percentage requires matching the SNES sample clock, starting state, channel order and sample phase before comparing digital samples. The available reference captures lack that synchronized stream. No percentage is inferred from agreement between Sodium64+ builds.
+
+### Rendering the first Mode 7 rows in pairs
+
+F-Zero's distant road can cross many more tiles per row than the road near the vehicle. When the RSP is still drawing the previous frame and the output buffer is free, the CPU can now draw up to three pairs of rows at the start of a wrapping affine region. The RSP picks up at the first untouched row. It also separates tiles that compete for cache space, starts the next group of eight pixels earlier and reuses the map row it already computed. The same rules apply to every game.
+
+We ran the same controller routes on an NTSC Nintendo 64 in the order #118, candidate, candidate, #118. Timing excludes image and audio readback. Each FPS value divides the two runs' combined frame count by their combined time. The last column gives the most refreshes used by any 60 consecutive presentation intervals.
+
+| Route | #118 FPS | New FPS | Time change per frame | Repeats per run | Slowest window |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mute City I | 57.66 | 58.38 | −0.215 ms | 21 → 14 | 65 → 63 |
+| Mario Circuit 1 | 59.82 | 59.75 | +0.020 ms | 2 → 2 | 61 → 61 |
+| Pilotwings early flight | 60.06 | 60.10 | −0.010 ms | 0 → 0 | 60 → 60 |
+
+Both F-Zero passes cut the repeats between frames 2234 and 2302 from five to three. Kart still repeated at frames 2832 and 2969 in both new runs. Pilotwings presented all 400 frames without a repeated refresh in all four runs. Only the measured Pilotwings segment sustained native cadence.
+
+<details>
+<summary>Start phase, additional control and fidelity checks</summary>
+
+The first presentation after a pause can take one or two refreshes. The recorded start phases in run order were 1/1/1/1 in F-Zero, 1/2/2/1 in Kart and 1/1/1/2 in Pilotwings. Kart's two builds had no common start phase in this block. Before testing, we pinned #118 controls for both phases. Comparing the times relative to those controls gives a difference below 0.001 ms per frame for both Kart and Pilotwings. Their repeat counts and slowest windows stayed the same. The table retains the raw averages.
+
+An additional #118 run in F-Zero had a slowest window of 64 refreshes instead of the expected 65, with 21 repeats. We kept the run, required the new build to beat that control too, and ran the full sequence. Including all three controls gives 57.659 FPS and a saving of 0.214 ms per frame.
+
+Separate console captures matched #118 in all 41 full 280 × 240 images across the three timed routes, a Kart retry, Super Mario World, Donkey Kong Country, A Link to the Past and Super Metroid. Six audio checkpoints matched in all 8,192 PCM bytes per checkpoint and in DSP state. The sampled controller inputs and emulation state matched. These comparisons test for changes from #118. Independent SNES accuracy scores still cover only the samples identified above.
+
+The Ares diagnostic differed from #118 in 95 pixels of the F-Zero HUD in one of three framebuffers. All three matched two earlier Ares captures without masking. On hardware, all four F-Zero images including the HUD matched #118. We retained the PC discrepancy separately.
+
+</details>
 
 ### Sharing Mode 7 rows between CPU and RSP
 

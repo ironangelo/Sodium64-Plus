@@ -7,7 +7,8 @@
 // the scalar loads for the current eight. Carry steps stay in lane order.
 .macro affine_op stage
     .if \stage == 0
-        vmudl $v05, $v01, $v15, 8
+        // v10 holds X until step 4. Step 7 reuses it for the Y offset.
+        vmudl $v10, $v01, $v15, 8
     .elseif \stage == 1
         vmudn $v06, $v03, $v15, 9
     .elseif \stage == 2
@@ -15,7 +16,7 @@
     .elseif \stage == 3
         vor   $v08, $v01, $v03, 0
     .elseif \stage == 4
-        vand  $v05, $v05, $v15, 11
+        vand  $v05, $v10, $v15, 11
     .elseif \stage == 5
         vand  $v09, $v06, $v15, 12
     .elseif \stage == 6
@@ -65,7 +66,7 @@ slot:
     move v0, t0
 project:
     lw s2, HCOMP_CGRAM_EVENT_CURSOR
-    move s1, t4
+    andi s1, t4, 255
     lw s4, VRAM_ADDRS
     addiu s2, s2, 0x6000
     addiu s3, s2, 0x2000
@@ -102,9 +103,8 @@ clear_tags:
     li s7, -32641 // Sign-extended exterior descriptor 807F
     li s5, 0xa4e
     li a3, -1
-    // Read length minus one for map blocks and full characters.
+    // Map DMA length minus one. The character length fits at row entry.
     li t8, 7
-    li t9, 127
     li s0, 0xa20
     li t0, 0x20000010
     li t1, 0x0002007f
@@ -114,24 +114,34 @@ clear_tags:
     sw t1, 0xa44
     sw t2, 0xa48
     sw t3, 0xa4c
-    li t0, 0x00010203
-    li t1, 0x04050607
-    sw t0, 0xa50
-    sw t1, 0xa54
+    // CPU seeds the eight lane numbers before launch. CGRAM consumes
+    // this scratch only after resume_dirty and always fills it first.
     lqv $v15, 0, 32, s0
-    lpv $v18, 0, 48, s0
-    // Double the 0x400 lane and broadcast it for the eight-pixel stride.
-    vaddc $v19, $v18, $v18, 0
-    vor $v19, $v14, $v19, 12
-    // Preserve the gather register in the slot just consumed by v19.
+    lpv $v18, 0, (HCOMP_CGRAM_PAIR_SCRATCH - 0x1000), zero
+    // Count is in bits 0..7. The first header's byte offset begins
+    // at bit 8. Keep s8 anchored to the original 240-row extent.
+    srl t0, t4, 8
+    addu s2, s2, t0
+    sll t0, t0, 4
+    addu s3, s3, t0
+    // The resident mask's lane 4 is 0x0800, the eight-pixel stride.
+    vor $v19, $v14, $v24, 12
+    // Preserve the gather register. The row descriptors replace A50.
     sqv $v20, 0, 64, s0
     // Sixteen entries point at 100..5FF and B80..E7F. Each byte
     // is a halfword tag offset and six bits below the data address.
-    spv $v18, 8, 144, s0
+    // Fold character bit 6 into slot bit 2 to separate tiles 64
+    // apart without adding work at lookup. A88..A97 lies in the gap
+    // between tags A70..A83 and A9A..AA5. AC8..AD7 ends before AE0.
+    vxor $v13, $v18, $v18, 12
+    spv $v18, 8, 104, s0
     li t0, 0x10122a2c
-    sw t0, 0xab8
+    sw t0, 0xa90
+    sw t0, 0xad4
+    spv $v13, 8, 168, s0
     li t0, 0x2e303234
-    sw t0, 0xabc
+    sw t0, 0xa94
+    sw t0, 0xad0
     // Each handed header arena starts on a 32-byte boundary.
     // Cache adjacent 16-byte headers in A00..A1F: the second row
     // reuses the upper half. A final odd row may read one extra
@@ -175,13 +185,15 @@ header_ready:
     sqv $v07, 0, 16, s0
     lh t2, 0xa20
     lh t4, 0xa22
+    li t9, 127
     // Pin the eight return addresses used by character. Keep the padding
     // out of the per-group loop. Overlay byte 0 goes to IMEM 0x13a8.
     .org 0x1c8
-group:
     // t2 and t4 are the even and odd descriptors. The next use of each
     // follows its load by two lanes, keeping the branch clear of load stalls.
+    // Prime the first lookahead. Later groups arrive with v10 ready.
     affine_op 0
+group:
     bltzal t2, fetch
     addu t3, s6, t2
 lane0:
@@ -243,7 +255,9 @@ lane6:
     lrv $v12, 0, 16, s5
     lbv $v20, 6, 0, t3
     addiu gp, gp, 8
-    nop // Preserve the link address used to select the lane-seven offset.
+    // v01 has advanced and step 10 consumed the last Y offset.
+    // Start the next group here, retaining the lane-seven link.
+    affine_op 0
 
     bltzal t4, fetch
     addu t3, s6, t4
@@ -290,16 +304,16 @@ fetch:
     // Undo the delay-slot addition to recover the signed map key.
     subu t1, t3, s6
     beq t1, s7, exterior
-    srl t6, t1, 5
-    // Add the row to the 8-byte line number modulo 128. At fixed
-    // signed row tag this permutes the lines and keeps all byte offsets.
-    andi t6, t6, 0x3f8
-    addu t3, t6, t1
+    sra t6, t1, 8
+    // The low seven bits of the signed tag are the row number.
+    // Add it to the line index modulo 128, preserving the byte offset.
+    sll t3, t6, 3
+    addu t3, t3, t1
     andi t3, t3, 0x3ff
     srl t5, t3, 3
     lb t0, 0xae0(t5)
-    sra t6, t1, 8
     andi a2, ra, 0xfe0
+    srl a2, a2, 4
     beq t0, t6, character
     // No map DMA is live. A miss discards this byte and reloads it
     // only after the transfer completes. SP addresses ignore bits 0..2.
@@ -314,21 +328,22 @@ fetch:
 1:
     mfc0 t0, COP0_DMA_BUSY
     bnez t0, 1b
-    nop
-map_hit:
+    andi a2, ra, 0xfe0
     lbu t7, 0x601(t3)
-character:
+character_offset:
+    // On a hit the offset was computed during the map tag load.
     // Links 157c 1598 15b4 15d0 15ec 1608 1624 1640 select offsets
     // A30..A3E. The linked row test checks every branch and its delay slot.
     srl a2, a2, 4
+character:
     lhu a2, (0xa30 - 0x56)(a2)
     // Return directly when the previous character is still selected.
     bne t7, a3, select_character
-    andi t6, t7, 15
+    andi t6, t7, 0x4f
     jr ra
     addu t3, s6, a2
 select_character:
-    lbu t6, 0xab0(t6)
+    lbu t6, 0xa88(t6)
     sll a1, t7, 7
     addu a1, s4, a1
     lhu t0, 0xa70(t6)
@@ -349,7 +364,7 @@ return_texel:
     addu t3, s6, a2
 exterior:
     andi a2, ra, 0xfe0
-    b character
+    b character_offset
     move t7, zero
 
 .org 0x3e0

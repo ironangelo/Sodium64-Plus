@@ -115,19 +115,19 @@ def trial(pair, rows, first, slot, busy, sel, case, ordinal, lease=0):
             and sel == 0
             and lease == slot + 8
         )
-        tail = min(20, busy - 1) if assistable else 0
-        out0 = event + 0x8000 + 256 * (len(rows) - tail)
-        if tail:
-            c.allowed.append((out0, 256 * tail))
+        prefix = min(6, 2 * (busy - 1)) if assistable else 0
+        out0 = event + 0x8000
+        if prefix:
+            c.allowed.append((out0, 256 * prefix))
         c.watch = True
         # The only allowed pre-retirement writes are private CPU spills and
         # this completed queue's unavailable-to-consumer header reservation.
         c.execute(s["rsp_wait"], s["half_install"])
         c.watch = False
-        assert c.halted and c.polls == c.busy + 1 + int(assistable and tail < 20), (
+        assert c.halted and c.polls == c.busy + 1 + int(assistable and prefix < 6), (
             busy,
             c.polls,
-            tail,
+            prefix,
         )
         state = ([c.regs[i] for i in (3, 4, 5, 6, 7, 12, 13, 14, *range(16, 32))], c.hi, c.lo)
         observe = bool(
@@ -138,7 +138,7 @@ def trial(pair, rows, first, slot, busy, sel, case, ordinal, lease=0):
             and rows[0][2:6] != rows[-1][2:6]
         )
         attempt = bool(busy and new and case not in ("flip", "cache", "absent"))
-        status = 1 + 4 * tail if observe else 2 if attempt else 0
+        status = 1 + 4 * prefix if observe else 2 if attempt else 0
         assert c.status_before_halt == status, (
             case,
             slot,
@@ -152,17 +152,17 @@ def trial(pair, rows, first, slot, busy, sel, case, ordinal, lease=0):
         if observe:
             expected = b"".join(project(first + i, r, sel) for i, r in enumerate(rows))
             assert c.blob(event + 0x6000, len(expected)) == expected
-            if tail:
-                truth = texels(expected[-tail * 16 :], data)
-                assert c.blob(out0, tail * 256) == truth, (
+            if prefix:
+                truth = texels(expected[:prefix * 16], data)
+                assert c.blob(out0, prefix * 256) == truth, (
                     ordinal,
                     slot,
-                    tail,
+                    prefix,
                     c.blob(out0, 12),
                     truth[:12],
                 )
                 assert sorted((a, n) for a, n, v in early if a >= out0 and a < event + 0x18000) == [
-                    (a, 4) for a in range(out0, out0 + tail * 256, 4)
+                    (a, 4) for a in range(out0, out0 + prefix * 256, 4)
                 ]
         else:
             assert not any(event <= a < event + 0x18000 for a, n, v in early) or case == "range"
@@ -176,9 +176,9 @@ def trial(pair, rows, first, slot, busy, sel, case, ordinal, lease=0):
             if "m7_released" in s:
                 passed = bool(c.read(0x4000E8C))
                 assert c.read(s["m7_released"]) == ((slot ^ 12) if passed else 0)
-                if tail:
-                    assert c.read(0x4000E8C) == (0 if c.freeze else len(rows) - tail)
-                    assert c.blob(out0, tail * 256) == truth
+                if prefix:
+                    assert c.read(0x4000E8C) == (0 if c.freeze else (prefix << 12) | (len(rows) - prefix))
+                    assert c.blob(out0, prefix * 256) == truth
         assert not c.cp_writes and not c.cache_ops
         assert not any(other <= a < other + 0x18000 for a, n, v in early + post)
         if attempt:
@@ -208,8 +208,13 @@ def trial(pair, rows, first, slot, busy, sel, case, ordinal, lease=0):
             [],
             [(0x4040004, 4, s["rsp_zrows_text_start"])],
         )
+        lanes = [(0x4000EA8, 4, 0x00010203), (0x4000EAC, 4, 0x04050607)]
+        if "m7_launch" in s and c.read(0x4000E8C):
+            assert io[-3:-1] == lanes and io[-1][0] == 0x4000E8C
+            assert (io[-1][2] >> 8) == prefix * 16
+            io = io[:-3] + [io[-1]]
         stream = [
-            0 if a == 0x4040004 else v + tail if a == 0x4000E8C and v else v for a, n, v in io
+            0 if a == 0x4040004 else (v & 255) + prefix if a == 0x4000E8C and v else v for a, n, v in io
         ]
         if not c.freeze:
             live += (c.blob(event + 0x6000, len(rows) * 16),)

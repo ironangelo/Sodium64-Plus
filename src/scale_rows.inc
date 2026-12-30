@@ -531,28 +531,26 @@ m7_advance:
     b m7_done
     nop
 m7_stage_ready:
-    // The CPU has precomputed all headers. Offer the tail of a single
-    // wrapped interval only while SP still owns the previous frame.
-    // -1 - 4*k records k complete CPU rows. At least 12 rows remain
-    // for the original SP prefix, which still starts at the same byte.
+    // Take whole pairs from the start of a wrapped affine run while
+    // SP is busy. These rows can traverse many more tiles than the
+    // near end of a perspective plane. The SP still starts on a
+    // 32-byte header pair. Phase -1 - 4*k records k complete rows.
     bnez s8, m7_finish_stage
     li s3, -1
     subu t0, s1, s0
     sltiu t1, t0, 32
     bnez t1, m7_finish_stage
-    nop
+    addiu s4, s6, 0x2000
     // Only a successful DP retirement in the preceding submission
     // releases the alternate CI8 tail. No speculation on a stale slot.
     ld t1, m7_saved+16
     lw t2, m7_released
     ori t1, t1, 8
     bne t1, t2, m7_finish_stage
-    sll t0, t0, 8
-    addiu s4, s6, 0x2000
-    addu s4, s4, t0
+    move s7, s6
     la s5, vram
-    li s2, 20
-m7_share_row:
+    li s2, 6
+m7_share_pair:
     lw t0, 0xa4040010
     andi t0, t0, 1
     bnez t0, m7_finish_stage
@@ -560,18 +558,19 @@ m7_share_row:
     // Read the very same packed headers as the SP. Each endpoint has
     // already passed the signed 16.16 guard. Keep all eight fractional
     // bits below an integer pixel, dropping only the constant zero byte.
-    ld t0, -16(s7)
-    lw t1, -8(s7)
-    addiu s7, s7, -16
+m7_share_row:
+    ld t0, 0(s7)
+    lw t1, 8(s7)
+    addiu s7, s7, 16
     dsrl32 t2, t0, 8
     srl t3, t0, 8
     sra t5, t1, 16
     sll t7, t1, 16
     sra t7, t7, 16
-    move s8, s4
-    addiu s4, s4, -256
-    bnez t5, m7_share_general
     move s0, s4
+    addiu s4, s4, 256
+    bnez t5, m7_share_general
+    move s8, s4
     // X fixed. Hoist both X contributions out of the texel loop.
     srl t6, t2, 10
     andi t6, t6, 254
@@ -628,12 +627,15 @@ m7_share_general:
     sw v0, -4(s0)
 m7_share_next:
     addiu s2, s2, -1
-    bnez s2, m7_share_row
+    andi t0, s2, 1
+    bnez t0, m7_share_row
     addiu s3, s3, -4
-m7_finish_stage:
-    sw s3, m7_phase
-    b m7_cleanup
+    bnez s2, m7_share_pair
     nop
+m7_finish_stage:
+    lui t1, %hi(m7_phase)
+    b m7_cleanup
+    sw s3, %lo(m7_phase)(t1)
 m7_stage_enter:
     sd a1, m7_pre_io
     sd a2, m7_pre_io+8
@@ -926,29 +928,32 @@ m7_projected:
     nop
     sw v1, m7_cached
 2:
+    subu t3, s1, s0
+    // The SP resumes immediately after the published CPU prefix.
+    // The row count fits in a byte. Each CPU row advances the SP
+    // header offset by 16 and its CI8 output offset by 256.
+    lw t1, m7_phase
+    srl t1, t1, 2
+    subu t3, t3, t1
+    sll t1, t1, 12
+    or t3, t3, t1
     // Upload only the renderer slot. Its two fault stubs re-enter the
     // normal overlays after the prepass. The SP is still halted.
     sync
+m7_upload:
     lui t0, 0xa404
     li t1, 0x13a8
     la t2, rsp_zrows_text_start
-    li t3, 0x3e7
     sw t1, 0(t0)
     sw t2, 4(t0)
-    sw t3, 8(t0)
-    subu t3, s1, s0
+    li t1, 0x3e7
+    sw t1, 8(t0)
 1:
     lw t1, 24(t0)
     bnez t1, 1b
     nop
-    // SP renders a contiguous prefix at its original addresses. A tail
-    // produced by the CPU is already visible after the publication sync.
-    lw t1, m7_phase
-    srl t1, t1, 2
-    subu t3, t3, t1
-    sw t3, DMEM(AFFINE_COUNT)
-    b m7_submit
-    addiu s5, s6, 0x2000
+    b m7_launch
+    nop
 
 // Apply fixed color on the affine BG1 draw only. The CPU has committed
 // this section's RGB555 fill, main/window masks and color-math selectors.
@@ -1519,21 +1524,24 @@ m7_dual_backdrop_next:
     srl s0, t0, 16
     li t0, 1
     sw t0, m7_dual_active
+    // Both intervals use the same upload with a zero CPU prefix.
+    b m7_upload
     sync
-    lui t0, 0xa404
-    li t1, 0x13a8
-    la t2, rsp_zrows_text_start
-    sw t1, 0(t0)
-    sw t2, 4(t0)
-    li t1, 0x3e7
-    sw t1, 8(t0)
-1:
-    lw t1, 24(t0)
-    bnez t1, 1b
-    nop
-    sw t3, DMEM(AFFINE_COUNT)
+m7_launch:
+    // This scratch is free from HALT to the first palette replay.
+    // Supply the vector lane seed without growing the IMEM overlay.
+    lui t0, 0xa400
+    li t1, 0x00010203
+    li t2, 0x04050607
+    sw t1, HCOMP_CGRAM_PAIR_SCRATCH(t0)
+    sw t2, HCOMP_CGRAM_PAIR_SCRATCH+4(t0)
+    sw t3, AFFINE_COUNT(t0)
     b m7_submit
     addiu s5, s6, 0x2000
+
+    // Preserve the old extent of the upload code. The DMA and DSP-1
+    // handlers following this section share cache indices with the CPU.
+    .space 16
 m7_dual_reject:
     sw v0, m7_affine
     // No SP/descriptor published. The old ordinary path remains correct.
