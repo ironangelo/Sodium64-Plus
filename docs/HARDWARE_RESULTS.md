@@ -2,9 +2,36 @@
 
 [Back to Sodium64+](../README.md) · [Validation methods](VALIDATION.md) · [Roadmap](ROADMAP.md)
 
-This archive preserves measurements and development history through the [Mode 7 update](#mode-7-rows-and-textures). The [gameplay table](../README.md#tested-games-and-performance) identifies the build for each result.
+This archive preserves measurements and development history through [#123](#fidelity-and-frame-pacing-on-123), including the historical [Mode 7 update](#mode-7-rows-and-textures). The [gameplay table](../README.md#tested-games-and-performance) identifies the build for each result.
 
 ## Tested games and performance
+
+### Fidelity and frame pacing on #123
+
+[PR #123](https://github.com/ironangelo/Sodium64-Plus/pull/123) corrects general CPU interrupt handling and cycle accounting (including block transfers), PPU color math/window/backdrop behavior and covered full-add composition, DSP voice feedback, and Mode 7 capture placement. DSP-1 paired status reads preserve their order while avoiding redundant host instructions.
+
+Route-specific diagnostic builds derived from the candidate were run on the original NTSC N64. These figures are not direct retail-binary hardware measurements or whole-game guarantees. The frame ranges described below identify the timing routes; the title window is 100–600.
+
+| USA route | Presentations | Rendered FPS | Repeated VI publications |
+| --- | ---: | ---: | ---: |
+| Super Mario Kart race | 420 | 60.080 | 0 |
+| F-Zero race | 510 | 60.056 | 0 |
+| Pilotwings title | 500 | 60.089 | 0 |
+| Pilotwings flight | 400 | 60.002 | 0 |
+
+These 1,830 presentations cover the sampled windows with no repeats. The prior flight comparator recorded three repeats; the relative comparison remains unqualified. The longer 47.61 FPS flight measurement on #106 remains historical evidence for a different, longer interval, not the current early-flight result.
+
+| Game | Native diagnostic scope | Limitation |
+| --- | --- | --- |
+| Super Ghouls 'n Ghosts | Six historical anchors, including the corrupted scenario flash | Not full nominal SNES phase equivalence |
+| The Lion King | Seven numeric DSP voice states; music remains active in the tested sequence | Not independent waveform accuracy |
+| Mega Man X | Sixteen sampled nominal RGB anchors, including the intro | Alternate flash remains open |
+| Donkey Kong Country | Six intro/menu anchors; player selector brightness corrected | Caves and Cranky's text remain open |
+| The Magical Quest Starring Mickey Mouse | Corrected same-state expected image at frame 1080; 5,886 affected pixels | Not full nominal SNES phase equivalence |
+
+The local regression matrix passed 124/124 checks, including 47/47 diagnostic checks. Four stock build configurations reproduced byte-for-byte locally. The hosted PR validation workflows passed, including normal/profile headless emulator smoke, linked package isolation, CGRAM replay and [Gate C Window Color Port](https://github.com/ironangelo/Sodium64-Plus/actions/runs/53133903388). The Windows and hosted Linux SDK binaries are not completely byte-identical; the comparison of executable and initialized-data sections is documented in the PR. No literal hosted stock ROM physical boot certification is claimed.
+
+The scope deliberately excludes unresolved DKC cave/Cranky, All-Stars map/lava/high-note symptoms and the alternate Mega Man X flash. The unreproduced All-Stars black screen is not claimed fixed.
 
 ### Gameplay routes and independent accuracy checks
 

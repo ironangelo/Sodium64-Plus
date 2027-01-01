@@ -12,31 +12,44 @@ Sodium64+ uses one set of emulation rules for every game. There are no quality p
 
 - **Graphics.** Improved sprite, layer and color handling restores the dark bedroom and rain in *A Link to the Past*, Cranky's platform in *Donkey Kong Country* and the shaft lighting in *Super Metroid*.
 - **Mode 7.** The renderer calculates perspective line by line for the roads in *F-Zero* and *Super Mario Kart* and the terrain in *Pilotwings*. Kart also shows the lower course map and rear view.
-- **Speed and sound.** More efficient CPU instruction handling, graphics transfers and audio mixing leave more time for each frame. Improved NTSC synchronization keeps audio and video in step. The opening circle in *Super Mario World* runs more smoothly.
+- **CPU and timing.** More accurate interrupt handling and instruction cycle accounting restore a previously corrupted scene in *Super Ghouls 'n Ghosts* and help timing-sensitive effects. More efficient CPU instruction handling and graphics transfers leave more time for each frame. The opening circle in *Super Mario World* runs more smoothly.
+- **Color math and sound.** Improved layer blending and window behavior restore sampled effects in *The Magical Quest Starring Mickey Mouse* and the player-selection brightness in *Donkey Kong Country*. The *Mega Man X* intro also benefits from the timing and graphics corrections. DSP voice feedback fixes the disappearing music in the tested *The Lion King* sequence. Improved NTSC synchronization keeps audio and video in step.
 
 ## Tested games and performance
 
-These are **gameplay measurements on an original NTSC Nintendo 64** with an Expansion Pak and SummerCart64. Each route uses a reproducible sequence of controller inputs. The table reports rendered frames per second during the indicated part of play, with **frame skip off and full-rate audio**.
+These are **measurements on an original NTSC Nintendo 64** with an Expansion Pak and SummerCart64. Each route uses reproducible controller inputs. Frame skipping is off and the audio processors remain active at full rate.
 
-| Game | Gameplay route | Visual / Audio accuracy | FPS | Build |
-| --- | --- | --- | ---: | --- |
-| Super Mario World | Yoshi's Island 2, running and jumping | Not measured / Not measured | **60.10** | [Control runs][cadence] |
-| Donkey Kong Country | Jungle Hijinxs | Not measured / Not measured | **60.06** | [Control runs][cadence] |
-| The Legend of Zelda: A Link to the Past | Leaving Link's house into the storm | Not measured / Not measured | **60.11** | [Control runs][cadence] |
-| Super Metroid | Vertical shaft beyond the blue floor hatch | 100% (4 frames) / Not measured | **60.02** | [Control runs][cadence] |
-| Super Mario Kart | Mario Circuit 1, single-player race | 100% (4 frames) / Not measured | **60.06** | [Mode 7 renderer][handoff] |
-| F-Zero | Mute City I race | 96.87% (1 frame) / Not measured | **60.05** | [Mode 7 renderer][handoff] |
-| Pilotwings | Early flight | Not measured / Not measured | **60.05** | [Mode 7 renderer][handoff] |
+| Game | Gameplay route | FPS | Repeated frames | Timing build |
+| --- | --- | ---: | ---: | --- |
+| Super Mario World | Yoshi's Island 2 | **60.10** | 0 | [#122][cadence] |
+| Donkey Kong Country | Jungle Hijinxs | **60.06** | 0 | [#122][cadence] |
+| The Legend of Zelda: A Link to the Past | Leaving Link's house into the storm | **60.11** | 0 | [#122][cadence] |
+| Super Metroid | Vertical shaft beyond the blue floor hatch | **60.02** | 0 | [#122][cadence] |
+| Super Mario Kart | Mario Circuit 1, single-player race | **60.08** | 0 | [#123][latest-validation] |
+| F-Zero | Mute City I race | **60.06** | 0 | [#123][latest-validation] |
+| Pilotwings | Early flight | **60.00** | 0 | [#123][latest-validation] |
+
+The #123 performance measurements use native diagnostic builds derived from the released candidate, not direct retail-binary measurements. The four #123 intervals (including the *Pilotwings* title at 60.09 FPS) delivered 1,830 presentations without repeats. Earlier #122 control results remain historical. These are sampled intervals, not guarantees for all scenes or complete games.
+
+### Sampled visual and audio evidence
+
+| Game | Visual accuracy or verified result | Audio accuracy | Evidence |
+| --- | --- | --- | --- |
+| Mega Man X | 100% exact RGB555 (16 sampled intro frames) | Not measured | [#123][latest-validation] |
+| Donkey Kong Country | 6 intro/menu anchors verified; player-selector brightness corrected | Not measured | [#123][latest-validation] |
+| Super Ghouls 'n Ghosts | Corrupt stage flash corrected at native anchor; 6 anchors checked | Not measured | [#123][latest-validation] |
+| The Magical Quest Starring Mickey Mouse | Corrected layer addition matches same-state expected image (1 frame) | Not measured | [#123][latest-validation] |
+| The Lion King | Not measured | Music voices persist (7 numeric DSP checkpoints); waveform not scored | [#123][latest-validation] |
+| Super Metroid | 100% exact RGB555 (4 frames, earlier revision) | Not measured | [#103][103] |
+| Super Mario Kart | 100% exact RGB555 (4 race frames, established alignment) | Not measured | [#115][visual-method] |
+| F-Zero | 96.87% exact RGB555 (1 earlier race frame) | Not measured | [#115][visual-method] |
 
 [103]: https://github.com/ironangelo/Sodium64-Plus/pull/103
 [cadence]: docs/HARDWARE_RESULTS.md#control-games-after-the-mode-7-update
-[handoff]: docs/HARDWARE_RESULTS.md#mode-7-rows-and-textures
+[latest-validation]: docs/HARDWARE_RESULTS.md#fidelity-and-frame-pacing-on-123
+[visual-method]: docs/HARDWARE_RESULTS.md#gameplay-routes-and-independent-accuracy-checks
 
-**Visual scores cover only the frames counted in the table.** They measure exact color matches across the full SNES picture. Kart needed a different menu input to start the same single-player race. The F-Zero sample comes before the first turn, where the racing lines diverge. The *Super Metroid* score comes from [#103][103] on the earlier game revision. Unscored routes lack a verified comparison with an independent SNES reference.
-
-Audio accuracy requires a synchronized SNES recording. We checked digital samples and DSP state across Sodium64+ builds. An independent audio comparison is still pending.
-
-Each route in the table delivered a frame on every refresh after the first image. We timed each [Mode 7 route][handoff] twice and each [control route][cadence] once. The rotating *Pilotwings* title went from 46.65 to 60.14 FPS over frames 100–600. These results cover the listed intervals. The longer flight last measured on #106 averaged 47.61 FPS.
+**Visual percentages apply only to the explicitly counted frames.** Exact same-state rendering checks, historical regression anchors and independent reference comparisons are distinct forms of evidence. No overall visual or audio accuracy score is inferred. Audio percentages require a synchronized independent SNES sample reference.
 
 See [frame ranges, input sequences, comparisons and limitations](docs/HARDWARE_RESULTS.md#tested-games-and-performance).
 
@@ -74,7 +87,7 @@ Use the D-pad in the menu to toggle the optional FPS counter. The counter alone 
 
 ## Compatibility and limitations
 
-- This emulator is experimental. Complex Mode 7 scenes, color math, windows and timing-sensitive effects can still show errors, including intermittent track corruption. In *F-Zero*, the measured race follows a different trajectory from the SNES reference and still has an occasional repeat. Other scenes, including parts of *A Link to the Past*, can also slow down.
+- This emulator is experimental. Complex Mode 7 scenes, color math, windows and timing-sensitive effects can still show errors. Earlier *F-Zero* reference captures diverged in trajectory; the #123 tested interval had no repeated presentations. Other scenes remain unverified and can still slow down. Known follow-ups include DKC cave exits and Cranky's text, All-Stars map/lava and audio symptoms, and an alternate Mega Man X flash. The intermittent All-Stars black screen was not reproduced and is not claimed fixed.
 - DSP-1 support is partial. Super FX, Super FX 2 and SA-1 support is planned.
 - The public build has no save states. Cartridge SRAM saving depends on your game and flashcart setup. Keep backups.
 - PAL and NTSC have different target refresh rates. Most tests use NTSC. Analog audio quality and controller-to-screen latency have limited test coverage.
