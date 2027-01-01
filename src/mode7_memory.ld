@@ -1,5 +1,7 @@
 /* Keep the executable, initialized data and BSS clear of the Mode 7 arrays. */
 ASSERT(__bss_end <= 0x800B5200, "Image overlaps fixed Mode 7 row records")
+/* Mode 7 keeps its standalone DMEM image for proofs, but runtime never loads it. */
+ASSERT(!DEFINED(rsp_mode7_data_start) && !DEFINED(rsp_mode7_data_end) && !DEFINED(rsp_mode7_data_size), "Unused Mode 7 DMEM must not be embedded")
 
 /* HDMA indexed bases use a shared signed HI16 relocation. Fail closed
    if future layouts split a byte/word field group across that bank. */
@@ -44,3 +46,30 @@ ASSERT(ABSOLUTE(suffix_submit_end) == ABSOLUTE(hcomp_cgram_event_count) + 4 && A
    only across these contiguous fields. Reject a bank split at link time. */
 ASSERT(((ABSOLUTE(io_disable) + 0x8000) & 0xFFFF0000) == ((ABSOLUTE(dsp1_write_table_link) + 0x8000) & 0xFFFF0000), "DSP-1 port pointers split HI16 bank")
 ASSERT(((ABSOLUTE(dsp1_count_link) + 0x8000) & 0xFFFF0000) == ((ABSOLUTE(dsp1_output_link) + 0x8000) & 0xFFFF0000), "DSP-1 command fields split HI16 bank")
+/* BG2VOFS raster-change handler reuses the signed high half across these fields. */
+ASSERT(((ABSOLUTE(bg_old)+0x8000)&0xFFFF0000)==((ABSOLUTE(bgvofs)+2+0x8000)&0xFFFF0000), "BG2VOFS shared HI16 split")
+ASSERT(((ABSOLUTE(bg_old)+0x8000)&0xFFFF0000)==((ABSOLUTE(bg_mode)+0x8000)&0xFFFF0000), "BG2VOFS BGMODE shared HI16 split")
+
+/* Shared block-move register bank must not split. */
+ASSERT(((ABSOLUTE(register_x)+0x8000)&0xFFFF0000)==((ABSOLUTE(register_y)+1+0x8000)&0xFFFF0000), "block move X/Y HI16 split")
+
+ASSERT(((dsp_addr + 0x8000) & 0xFFFF0000) == ((dsp_regs + 0x8000) & 0xFFFF0000), "ENVX shared DSP register hi16 changed")
+
+/* Store handlers reuse dispatch register page; signed HI16 must stay shared. */
+ASSERT(((ABSOLUTE(data_bank)+0x8000)&0xFFFF0000)==((accumulator+0x8000)&0xFFFF0000), "store page HI16 split: accumulator")
+ASSERT(((ABSOLUTE(data_bank)+0x8000)&0xFFFF0000)==((accumulator+1+0x8000)&0xFFFF0000), "store page HI16 split: accumulator+1")
+ASSERT(((ABSOLUTE(data_bank)+0x8000)&0xFFFF0000)==((register_x+0x8000)&0xFFFF0000), "store page HI16 split: register_x")
+ASSERT(((ABSOLUTE(data_bank)+0x8000)&0xFFFF0000)==((register_x+1+0x8000)&0xFFFF0000), "store page HI16 split: register_x+1")
+ASSERT(((ABSOLUTE(data_bank)+0x8000)&0xFFFF0000)==((register_y+0x8000)&0xFFFF0000), "store page HI16 split: register_y")
+ASSERT(((ABSOLUTE(data_bank)+0x8000)&0xFFFF0000)==((register_y+1+0x8000)&0xFFFF0000), "store page HI16 split: register_y+1")
+
+/* Compact fixed-add helper: ordinary cold section, strict image bound unchanged. */
+ASSERT(fixed_add_end-fixed_add_dispatch<=0x1d0, "compact fixed add grew")
+ASSERT(((ABSOLUTE(vblank_line)+0x8000)&0xFFFF0000)==((ABSOLUTE(suffix_submit_end)+0x8000)&0xFFFF0000), "fixed add shared HI16: vblank_line")
+ASSERT(((ABSOLUTE(frame_done)+0x8000)&0xFFFF0000)==((ABSOLUTE(suffix_submit_end)+0x8000)&0xFFFF0000), "fixed add shared HI16: frame_done")
+ASSERT(((ABSOLUTE(fb_border)+0x8000)&0xFFFF0000)==((ABSOLUTE(suffix_submit_end)+0x8000)&0xFFFF0000), "fixed add shared HI16: fb_border")
+ASSERT(((ABSOLUTE(queue_id)+0x8000)&0xFFFF0000)==((ABSOLUTE(suffix_submit_end)+0x8000)&0xFFFF0000), "fixed add shared HI16: queue_id")
+ASSERT(((ABSOLUTE(pal_epoch_flags)+0x8000)&0xFFFF0000)==((ABSOLUTE(suffix_submit_end)+0x8000)&0xFFFF0000), "fixed add shared HI16: pal_epoch_flags")
+ASSERT(((ABSOLUTE(pal_epoch_owner)+0x8000)&0xFFFF0000)==((ABSOLUTE(suffix_submit_end)+0x8000)&0xFFFF0000), "fixed add shared HI16: pal_epoch_owner")
+ASSERT(((ABSOLUTE(hcomp_cgram_event_queues)+0x8000)&0xFFFF0000)==((ABSOLUTE(suffix_submit_end)+0x8000)&0xFFFF0000), "fixed add shared HI16: hcomp_cgram_event_queues")
+ASSERT(((ABSOLUTE(hcomp_cgram_event_ptr)+0x8000)&0xFFFF0000)==((ABSOLUTE(suffix_submit_end)+0x8000)&0xFFFF0000), "fixed add shared HI16: hcomp_cgram_event_ptr")

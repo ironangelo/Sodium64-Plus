@@ -69,19 +69,17 @@ dsp1_pair_status:
     .set noat
     lui $1, %hi(sr_toggle)
     lbu t0, %lo(sr_toggle)($1)
-    xori t0, t0, 1
-    sb t0, %lo(sr_toggle)($1)
-    addu a2, $1, t0
+    xori a2, t0, 1
+    sb a2, %lo(sr_toggle)($1)
+    addu a2, $1, a2
     lbu a2, %lo(dsp1_sr)(a2)
     addiu s5, s5, -RAM_CYCLE - IO_CYCLE
-    xori t0, t0, 1
     sb t0, %lo(sr_toggle)($1)
     addu v0, $1, t0
     lbu v0, %lo(dsp1_sr)(v0)
     .set pop
-    addiu a0, a0, 1
     addiu ra, ra, 12
     jr ra
-    nop
-    .space 16
+    addiu a0, a0, 1
+    .space 24
 .popsection

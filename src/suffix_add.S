@@ -115,7 +115,7 @@ suffix_add_edit_top:
     j update_menu
     nop
 suffix_add_reject:
-    j clip_frame
+    j mode1_add_spans
     nop
 
 .popsection

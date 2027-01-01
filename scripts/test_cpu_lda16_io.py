@@ -87,6 +87,8 @@ def run(cpu, ordinal, addr, bank, kind, direct):
     expect_faults = kind in ('disabled', 'boundary') or (kind == 'io' and not direct)
     assert cpu.faults == ([absolute, absolute + 1] if expect_faults else [])
     assert cpu.regs[23] == pc + 3
+    if 'cpu_sta8_abs_fast' in s:
+        assert cpu.regs[18] == sx32((s['data_bank'] + 0x8000) & 0xffff0000), (addr, bank, kind, direct)
     return cpu.regs[2], cpu.regs[16], cpu.regs[19:24], cpu.regs[29:31], cpu.memory_writes[:]
 
 
@@ -95,6 +97,12 @@ def check(memory, symbols):
     slow.sym = fast.sym = symbols
     for mode in ('e', '8', 'r8', 'a8', '16'):
         for suffix in ('', 'd'):
+            # The zero-common IRQ implementation reuses the former ED table.
+            # D still selects decimal ALU behavior in E mode, but not another
+            # ordinary opcode table. Keep checking both logical modes.
+            if 'opcodes_irqpoll' in symbols:
+                assert symbols['opcodes_ed'] == symbols['opcodes_irqpoll']
+                suffix = '' if mode == 'e' else suffix
             table = symbols['opcodes_' + mode + suffix]
             target = symbols['cpu_lda16_abs']
             expected = [0xad] if mode in ('r8', '16') else []

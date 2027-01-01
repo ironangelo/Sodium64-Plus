@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from linked_cpu_regression import CPU, load_elf, signed
+from linked_cpu_regression import CPU, load_elf, signed, sx32
 
 
 BRANCHES = (
@@ -21,6 +21,14 @@ BRANCHES = (
 MODE_TABLES = (("opcodes_e", 0x130), ("opcodes_16", 0))
 POSITIONS = (0x0000, 0x0001, 0x007E, 0x8000, 0xFF7D, 0xFFFC, 0xFFFE, 0xFFFF)
 DISPLACEMENTS = {1: range(256), 2: (0, 1, 0x7FFF, 0x8000, 0x8001, 0xFFFE, 0xFFFF)}
+
+
+def mode_table(symbols, mode, decimal):
+    if 'opcodes_irqpoll' in symbols:
+        assert symbols['opcodes_ed'] == symbols['opcodes_irqpoll']
+        if mode == 'e':
+            decimal = False
+    return symbols['opcodes_' + mode + ('d' if decimal else '')]
 
 
 class BranchCPU(CPU):
@@ -43,7 +51,7 @@ def execute(memory, symbols, opcode, handler, table, flags, pc, operand, taken):
     cpu.regs[19] = 0                  # APU scheduling threshold
     cpu.regs[20] = flags
     cpu.regs[21] = 256                # Guest clock units before the next event
-    cpu.regs[22] = symbols[table]
+    cpu.regs[22] = sx32(symbols[table])
     cpu.regs[23] = pc
     dispatch = symbols["cpu_execute"]
     entry = symbols["cpu_" + handler]
@@ -58,7 +66,7 @@ def execute(memory, symbols, opcode, handler, table, flags, pc, operand, taken):
         # arithmetic must change only the low 16 bits of the post-operand PC.
         expected = (next_pc & ~0xFFFF) | ((next_pc + displacement) & 0xFFFF)
     assert cpu.regs[23] == expected, ("relative destination", handler, pc, operand.hex(), flags)
-    assert cpu.regs[20:23] == [flags, 256 - (1 + len(operand)) * 8, symbols[table]]
+    assert cpu.regs[20:23] == [flags, 256 - (1 + len(operand)) * 8, sx32(symbols[table])]
     assert cpu.operand_reads == list(range(pc, next_pc))
     assert cpu.memory_writes == [] and cpu.cache_ops == []
     return cpu.steps
@@ -114,7 +122,7 @@ def check_beq_idle(memory, symbols):
     for cli, halted in ((0x58, True), (0xEA, False)):
         cpu = BranchCPU(memory, pc - 2, bytes((0xA5, 0, 0xF0, 0xFC, cli)))
         flags = 0x132
-        cpu.regs[20:24] = [flags, 256, symbols["opcodes_e"], pc]
+        cpu.regs[20:24] = [flags, 256, sx32(symbols["opcodes_e"]), pc]
         cpu.execute(dispatch, stop=entry, max_steps=24)
         cpu.execute(entry, stop=dispatch, max_steps=40)
         assert cpu.regs[23] == pc - 2
@@ -141,7 +149,7 @@ def check_native_poll(memory, symbols):
         cpu.memory_writes.clear()
         table = "opcodes_8" if mode & 0x20 else "opcodes_r8"
         # Start at the taken branch, after its opcode and before its operand.
-        cpu.regs[19:24] = [apu, mode, budget + 8, symbols[table], pc + 2]
+        cpu.regs[19:24] = [apu, mode, budget + 8, sx32(symbols[table]), pc + 2]
         cpu.regs[30] = dp
         cpu.execute(symbols["cpu_beq"], stop=dispatch, max_steps=512)
         # APU checks precede each opcode, PPU checks follow its fetch.
@@ -212,7 +220,7 @@ def check_negative_poll(memory, symbols):
         cpu.write(acc, 0x5A37, 2)
         cpu.memory_writes.clear()
         table = "e" if mode & 0x100 else ("16", "r8", "a8", "8")[(mode >> 4) & 3]
-        table = symbols["opcodes_" + table + ("d" if mode & 8 else "")]
+        table = sx32(mode_table(symbols, table, mode & 8))
         cpu.regs[19:24] = [apu, mode, budget + 8, table, pc + 2]
         cpu.regs[30] = dp
         cpu.execute(symbols["cpu_bmi"], stop=symbols["cpu_execute"], max_steps=760)
@@ -267,21 +275,31 @@ def check_negative_poll(memory, symbols):
 
 
 def check_mode_tables(memory, symbols):
-    # Exercise the linked selector itself. Every decimal table must be at
-    # the same displacement from its binary partner, including emulation.
+    # Exercise all logical modes through the real linked selector. The
+    # zero-common IRQ implementation shares E-mode D=0/1 and reuses ED for
+    # the special gate. Older builds retain ten ordinary physical tables.
     cpu = CPU(dict(memory))
     native = ("16", "r8", "a8", "8")
     tables = set()
     for flags in range(1024):
         mode = "e" if flags & 0x100 else native[(flags >> 4) & 3]
-        name = "opcodes_" + mode + ("d" if flags & 8 else "")
+        expected = mode_table(symbols, mode, flags & 8)
         cpu.steps = 0
         cpu.regs[20] = flags
         cpu.execute(symbols["update_mode"], stop=symbols["cpu_execute"], max_steps=50)
         selected = cpu.regs[22] & 0xFFFFFFFF
-        assert selected == symbols[name], (flags, name, hex(selected))
+        assert selected == expected, (flags, mode, hex(selected), hex(expected))
         tables.add(selected)
-    assert len(tables) == 10
+    if 'opcodes_irqpoll' in symbols:
+        assert len(tables) == 9
+        gate = symbols['opcodes_irqpoll']
+        assert gate not in tables
+        # Do not accidentally count the repurposed ED slot as an ordinary
+        # table; every first word must really enter the IRQ gate.
+        assert all(cpu.read(gate + 8 * opcode) == symbols['irq_cpu_gate']
+                   for opcode in range(256))
+    else:
+        assert len(tables) == 10
     for table in tables:
         for opcode, handler, _, _ in BRANCHES:
             assert cpu.read(table + 8 * opcode) == symbols["cpu_" + handler]

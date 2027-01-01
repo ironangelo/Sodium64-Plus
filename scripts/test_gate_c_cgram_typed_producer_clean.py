@@ -171,8 +171,27 @@ def prove_source() -> None:
             raise AssertionError(f"typed base/raw init drift: {anchor!r}")
 
     section = extract(ppu, "section_init:", ".align 5\nhcomp_cgram_begin_frame:")
+    # The legacy pseudo-instruction and the guarded Mode 7 path emit the same
+    # marker load.  In the latter, HI16 is in the branch delay slot and must
+    # survive either cold-window return path to the signed LO16 load.
+    marker_load = "lhu t0, hcomp_cgram_event_count"
+    if marker_load not in section:
+        marker_load = (
+            "beqz t0, m7_window_check\n"
+            "    lui t0, %hi(hcomp_cgram_event_count)\n"
+            "m7_window_return:\n"
+            "    lhu t0, %lo(hcomp_cgram_event_count)(t0)"
+        )
+        window = extract(ppu, "m7_window_check:", ".align 5\nvram_trans9:")
+        bounds = extract(ppu, "m7_window_bounds:", ".align 5\nvram_trans10:")
+        cold = "\n".join(line.split("//", 1)[0] for line in (window + bounds).splitlines())
+        if "t0" in cold or "t4" in cold:
+            raise AssertionError("window helper clobbers marker HI16 or saved return")
+        for anchor in ("b m7_window_bounds", "bnez t2, m7_window_return", "b m7_window_return"):
+            if anchor not in cold:
+                raise AssertionError(f"window marker return drift: {anchor!r}")
     marker_anchors = (
-        "lhu t0, hcomp_cgram_event_count",
+        marker_load,
         "li t1, HCOMP_CGRAM_EVENT_CAPACITY",
         "bge t0, t1, hcomp_cgram_marker_overflow",
         "lhu t2, coldata",

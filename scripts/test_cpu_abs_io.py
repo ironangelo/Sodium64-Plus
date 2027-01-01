@@ -74,7 +74,13 @@ def run(cpu, case, direct):
     cpu.regs[20] = (byte & 0x1f) | (0 if op == 'lda16' else 0x20)
     cpu.regs[21] = sx32(byte * 43 % 1336 - 22)
     cpu.regs[23] = pc = 0x408000
-    cpu.regs[28] = sx32(s['cpu_' + op + ('_abs' if direct else '')])
+    # The dispatch-only alias assumes the register-page base established by
+    # cpu_abs; retain the slow ABI and test the actual fast dispatch target.
+    direct_entry = 'cpu_' + op + '_abs'
+    if direct_entry + '_fast' in s:
+        assert s[direct_entry + '_fast'] == s[direct_entry] + 4
+        direct_entry += '_fast'
+    cpu.regs[28] = sx32(s[direct_entry if direct else 'cpu_' + op])
     cpu.hi, cpu.lo = 123, 456
     cpu.write(pc+1, addr, 1)
     cpu.write(pc+2, addr >> 8, 1)
@@ -109,6 +115,8 @@ def run(cpu, case, direct):
     bypass = direct and kind == 'io' and (base <= addr < base + count or low_store)
     assert len(cpu.faults) == (0 if bypass or kind == 'mapped' else width), case
     assert cpu.regs[23] == pc+3
+    if op.startswith('lda') and 'cpu_sta8_abs_fast' in s:
+        assert cpu.regs[18] == sx32((s['data_bank'] + 0x8000) & 0xffff0000), case
     if bypass:
         assert [e[1] for e in events[:width]] == list(range(addr, addr+width)), (case, events)
     return (cpu.regs[2], cpu.regs[16], cpu.regs[19:24], cpu.regs[29:31],
@@ -168,9 +176,19 @@ def check(memory, symbols):
         c.handlers.update(c.read(c.sym['write_iomap']+4*i) for i in range(0x700))
     for mode in ('e', '8', 'r8', 'a8', '16'):
         for suffix in ('', 'd'):
+            # The zero-common IRQ implementation reuses the former ED table.
+            # D still selects decimal ALU behavior in E mode, but not another
+            # ordinary opcode table. Keep checking both logical modes.
+            if 'opcodes_irqpoll' in symbols:
+                assert symbols['opcodes_ed'] == symbols['opcodes_irqpoll']
+                suffix = '' if mode == 'e' else suffix
             table = symbols['opcodes_' + mode + suffix]
             for op, (opcode, _, _) in OPS.items():
-                entry = symbols['cpu_' + op + '_abs']
+                target = 'cpu_' + op + '_abs'
+                if target + '_fast' in symbols:
+                    assert symbols[target + '_fast'] == symbols[target] + 4
+                    target += '_fast'
+                entry = symbols[target]
                 enabled = (op == 'lda16') == (mode in ('r8', '16'))
                 assert [i for i in range(256) if fast.read(table+8*i+4) == entry] == ([opcode] if enabled else [])
                 assert fast.read(table+8*opcode) == symbols['cpu_abs']

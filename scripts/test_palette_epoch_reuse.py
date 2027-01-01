@@ -74,6 +74,43 @@ def changed(cpu,s,idx,value,phase):
  if phase=='overflow':put(cpu,s,'hcomp_cgram_event_count',0x6000,2)
  cpu.pattern();cpu.regs[5]=value>>8;cpu.execute(s['write_cgdata'],stop=s['update_fill'] if idx==0 else 0xdead0000)
 
+def fixed_step_overhead(a,sa,b,sb,pending):
+ # Keep the #106 scalar witness and its original epoch-candidate counts.
+ # Derive the new expected count only when the actual linked cold
+ # fixed-sub/add dispatcher and generalized layer threshold are present.
+ def words(c,s,name,start,end):
+  return tuple(c.read(s[name]+i*4) for i in range(start,end))
+ def jump(c,s,at,target):
+  assert c.read(at)==(0x08000000|((s[target]>>2)&0x03ffffff))
+ old=(0x2dc90180,0x11200004,0x25c9ffc0,0x2d2900c0,0x1120000c,0)
+ new=(0x2dc90180,0x11200005,0x01c5482b,0x1520000e,0x2dc90100,0x1120000c,0)
+ assert words(a,sa,'fixed_color',6,12)==old
+ # Existing lease finish overhead: +4 owned, +5 owner mismatch and
+ # one extra extent clear when suffix_submit_end exists.
+ jump(b,sb,sb['half_finish'],'palette_lease_finish')
+ assert b.read(sb['half_finish']+4)==0x01cd5021
+ suffix=int('suffix_submit_end'in sb)
+ assert b.read(sb['palette_lease_finish']+4)==0x112a0002+suffix
+ lease=4 if pending else 5+suffix
+ if 'fixed_add_dispatch' not in sb:
+  assert words(b,sb,'fixed_color',6,12)==old
+  assert 'fixed_all_dispatch' not in sb
+  return lease
+ assert words(b,sb,'fixed_color',6,13)==new
+ assert suffix==1 and 'fixed_all_dispatch' in sb and 'fixed_legacy_scroll'in sb
+ assert words(b,sb,'fixed_all_dispatch',0,4)==(0x35080020,0x240100bf,0x11010003,0)
+ jump(b,sb,sb['fixed_all_dispatch']+16,'fixed_add_dispatch')
+ assert b.read(sb['fixed_all_dispatch']+20)==0x30a800ff
+ assert words(b,sb,'fixed_add_dispatch',0,5)==(0x91280038,0x310800e0,0x24010020,0x11010003,0x30a800ff)
+ jump(b,sb,sb['fixed_add_dispatch']+20,'fixed_legacy_scroll')
+ assert b.read(sb['fixed_add_dispatch']+24)==0
+ # Fixture CGADSUB=b3 selects the original fixed path. Cold dispatchers
+ # add 13 instructions; base/tile/backdrop rearrangement saves one.
+ # Generalized low threshold a1=64 adds one per byte index 64..382
+ # (160 colors), saves one per index 2..62 (31 colors), unaffected
+ # >=384 (64 colors). No change to converted palette or transaction count.
+ return lease+13-1+160-31
+
 def main(base,cand):
  A,sa=load_elf(base);B,sb=load_elf(cand);a,b=CPU(A),CPU(B);rng=random.Random(104);n=0;results=[]
  assert sb['pal_epoch_flags']==sb['oam_count']+2 and sb['pal_epoch_flags']+8<=sb['vram_trans'];assert get(b,sb,'pal_epoch_flags',8)==0x0000000200000002 and get(b,sb,'pal_epoch_owner')==0
@@ -155,7 +192,7 @@ def main(base,cand):
    for c,s in ((a,sa),(b,sb)):values(c,s,v);begin(c,s,slot)
    assert flag(b,sb,slot)==3 and get(b,sb,'pal_epoch_mask',8)==(1<<density)-1,(slot,density,flag(b,sb,slot),hex(get(b,sb,'pal_epoch_mask',8)))
    x=fixed(a,sa,slot);y=fixed(b,sb,slot)
-   assert y[0]==x[0]+4 and y[1]==x[1] and flag(b,sb,slot)==3 and regions(a,sa,slot)==regions(b,sb,slot)
+   assert y[0]==x[0]+fixed_step_overhead(a,sa,b,sb,True) and y[1]==x[1] and flag(b,sb,slot)==3 and regions(a,sa,slot)==regions(b,sb,slot)
    other=slot^4
    w=words[i^1].copy();w[255]^=0x2
    turn(other,w);words[i^1]=w
@@ -168,7 +205,7 @@ def main(base,cand):
   for invalid in (0,2):
    put(b,sb,'pal_epoch_flags',invalid,4) if slot==0 else b.write(sb['pal_epoch_flags']+slot,invalid)
    x=fixed(a,sa,slot);y=fixed(b,sb,slot)
-   assert y[0]==x[0]+5+int('suffix_submit_end'in sb) and y[1]==x[1] and flag(b,sb,slot)==0 and regions(a,sa,slot)==regions(b,sb,slot)
+   assert y[0]==x[0]+fixed_step_overhead(a,sa,b,sb,False) and y[1]==x[1] and flag(b,sb,slot)==0 and regions(a,sa,slot)==regions(b,sb,slot)
    turn(slot,words[i])
   # Warm empty skip repeated: next begin cold even when mask is zero.
   for c,s in ((a,sa),(b,sb)):values(c,s,words[i]);begin(c,s,slot)
@@ -184,6 +221,6 @@ def main(base,cand):
   for invalid in (0,1,2,3,4,5,0xffffffff):
    b.write(sb['pal_epoch_flags']+slot,invalid);submit(a,sa,slot,16);submit(b,sb,slot,16);assert flag(b,sb,slot)==0 and regions(a,sa,slot)==regions(b,sb,slot)
   # No-owner accepted fixed must invalidate even stale valid1.
-  b.write(sb['pal_epoch_flags']+slot,1);x=fixed(a,sa,slot);y=fixed(b,sb,slot);assert y[0]==x[0]+5+int('suffix_submit_end'in sb) and flag(b,sb,slot)==0 and regions(a,sa,slot)==regions(b,sb,slot)
+  b.write(sb['pal_epoch_flags']+slot,1);x=fixed(a,sa,slot);y=fixed(b,sb,slot);assert y[0]==x[0]+fixed_step_overhead(a,sa,b,sb,False) and y[1]==x[1] and flag(b,sb,slot)==0 and regions(a,sa,slot)==regions(b,sb,slot)
  print(json.dumps(dict(scope='linked instructions and transactions, not native timing',cases=n,result=results),indent=2))
 if __name__=='__main__':main(sys.argv[1],sys.argv[2])

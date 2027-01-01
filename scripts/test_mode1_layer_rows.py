@@ -12,7 +12,7 @@ from linked_cpu_regression import CPU, load_elf, sx32
 
 
 def vcount(elf):
-    """The final IRQ flag store now occupies the jump's delay slot."""
+    """Timer IRQ assertion and delivery obey the linked implementation."""
     memory, symbols = load_elf(elf)
     cpu = CPU(memory)
     for mask in (0, 0x10, 0x20, 0x30):
@@ -27,8 +27,18 @@ def vcount(elf):
             cpu.execute(symbols['vcount_irq'], stop=symbols['run_line'], max_steps=32)
             active = mask != 0 and disabled == 0
             assert calls == ([4] if active else [])
-            assert cpu.read(symbols['timeup'], 1) == (128 if active else 0)
-            assert len(cpu.memory_writes) == int(active)
+            if 'opcodes_irqpoll' in symbols:
+                # The timer asserts TIMEUP regardless of P.I; P.I only
+                # suppresses vector entry. WAI wakes even if masked.
+                assert symbols['opcodes_ed'] == symbols['opcodes_irqpoll']
+                assert cpu.read(symbols['timeup'], 1) == (128 if mask else 0)
+                assert len(cpu.memory_writes) == int(mask != 0)
+                assert bool(cpu.regs[20] & 0x400) == bool(mask)
+                assert bool(cpu.regs[20] & 0x200) == (not bool(mask))
+            else:
+                # Retain the exact legacy #122 structural expectation.
+                assert cpu.read(symbols['timeup'], 1) == (128 if active else 0)
+                assert len(cpu.memory_writes) == int(active)
 
 
 def window_submission(elf):

@@ -142,8 +142,11 @@ remote_upper_clear:
 .globl remote_upper_initialized
 remote_upper_initialized:
     sync
-#endif
+    jal remote_overlay_boot
+    nop
+#else
     li t0, 8
+#endif
     sw t0, 0xBFC007FC
 
     // Clear the complete fixed RDRAM arena, including the CGRAM epoch/base

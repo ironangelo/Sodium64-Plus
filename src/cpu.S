@@ -74,14 +74,14 @@ stack_ptr: .hword 0x1FF
     .word cpu_drx, cpu_stz8,  cpu_drx, cpu_adc8\d,  cpu_drx, cpu_ror8m,  cpu_ily, cpu_adc8\d // 0x74-0x77
     .word cpu_sei, 0,  cpu_aby, cpu_adc8\d,  cpu_ply8, 0,  cpu_tdc, 0 // 0x78-0x7B
     .word cpu_jmpx, 0,  cpu_abx, cpu_adc8\d,  cpu_abx, cpu_ror8m,  cpu_lnx, cpu_adc8\d // 0x7C-0x7F
-    .word cpu_bra, 0,  cpu_idx, cpu_sta8,  cpu_brl, 0,  cpu_drs, cpu_sta8 // 0x80-0x83
-    .word cpu_dir, cpu_sty8,  cpu_dir, cpu_sta8,  cpu_dir, cpu_stx8,  cpu_idl, cpu_sta8 // 0x84-0x87
+    .word cpu_bra, 0,  cpu_idx, cpu_sta8_fast,  cpu_brl, 0,  cpu_drs, cpu_sta8_fast // 0x80-0x83
+    .word cpu_dir, cpu_sty8_fast,  cpu_dir, cpu_sta8_fast,  cpu_dir, cpu_stx8_fast,  cpu_idl, cpu_sta8_fast // 0x84-0x87
     .word cpu_dey8, 0,  cpu_bit8, 0,  cpu_txa8, 0,  cpu_phb, 0 // 0x88-0x8B
-    .word cpu_abs, cpu_sty8,  cpu_abs, cpu_sta8_abs,  cpu_abs, cpu_stx8,  cpu_lng, cpu_sta8 // 0x8C-0x8F
-    .word cpu_bcc, 0,  cpu_idy, cpu_sta8,  cpu_ind, cpu_sta8,  cpu_isy, cpu_sta8 // 0x90-0x93
-    .word cpu_drx, cpu_sty8,  cpu_drx, cpu_sta8,  cpu_dry, cpu_stx8,  cpu_ily, cpu_sta8 // 0x94-0x97
-    .word cpu_tya8, 0,  cpu_aby, cpu_sta8,  cpu_txse, 0,  cpu_txy8, 0 // 0x98-0x9B
-    .word cpu_abs, cpu_stz8_abs,  cpu_abx, cpu_sta8,  cpu_abx, cpu_stz8,  cpu_lnx, cpu_sta8 // 0x9C-0x9F
+    .word cpu_abs, cpu_sty8_fast,  cpu_abs, cpu_sta8_abs_fast,  cpu_abs, cpu_stx8_fast,  cpu_lng, cpu_sta8_fast // 0x8C-0x8F
+    .word cpu_bcc, 0,  cpu_idy, cpu_sta8_fast,  cpu_ind, cpu_sta8_fast,  cpu_isy, cpu_sta8_fast // 0x90-0x93
+    .word cpu_drx, cpu_sty8_fast,  cpu_drx, cpu_sta8_fast,  cpu_dry, cpu_stx8_fast,  cpu_ily, cpu_sta8_fast // 0x94-0x97
+    .word cpu_tya8, 0,  cpu_aby, cpu_sta8_fast,  cpu_txse, 0,  cpu_txy8, 0 // 0x98-0x9B
+    .word cpu_abs, cpu_stz8_abs,  cpu_abx, cpu_sta8_fast,  cpu_abx, cpu_stz8,  cpu_lnx, cpu_sta8_fast // 0x9C-0x9F
     .word cpu_im8, cpu_ldy8,  cpu_idx, cpu_lda8,  cpu_im8, cpu_ldx8,  cpu_drs, cpu_lda8 // 0xA0-0xA3
     .word cpu_dir, cpu_ldy8,  cpu_dir, cpu_lda8,  cpu_dir, cpu_ldx8,  cpu_idl, cpu_lda8 // 0xA4-0xA7
     .word cpu_tay8, 0,  cpu_im8, cpu_lda8,  cpu_tax8, 0,  cpu_plb, 0 // 0xA8-0xAB
@@ -141,14 +141,14 @@ stack_ptr: .hword 0x1FF
     .word cpu_drx, cpu_stz8,  cpu_drx, cpu_adc8\d,  cpu_drx, cpu_ror8m,  cpu_ily, cpu_adc8\d // 0x74-0x77
     .word cpu_sei, 0,  cpu_aby, cpu_adc8\d,  cpu_ply8, 0,  cpu_tdc, 0 // 0x78-0x7B
     .word cpu_jmpx, 0,  cpu_abx, cpu_adc8\d,  cpu_abx, cpu_ror8m,  cpu_lnx, cpu_adc8\d // 0x7C-0x7F
-    .word cpu_bra, 0,  cpu_idx, cpu_sta8,  cpu_brl, 0,  cpu_drs, cpu_sta8 // 0x80-0x83
-    .word cpu_dir, cpu_sty8,  cpu_dir, cpu_sta8,  cpu_dir, cpu_stx8,  cpu_idl, cpu_sta8 // 0x84-0x87
+    .word cpu_bra, 0,  cpu_idx, cpu_sta8_fast,  cpu_brl, 0,  cpu_drs, cpu_sta8_fast // 0x80-0x83
+    .word cpu_dir, cpu_sty8_fast,  cpu_dir, cpu_sta8_fast,  cpu_dir, cpu_stx8_fast,  cpu_idl, cpu_sta8_fast // 0x84-0x87
     .word cpu_dey8, 0,  cpu_bit8, 0,  cpu_txa8, 0,  cpu_phb, 0 // 0x88-0x8B
-    .word cpu_abs, cpu_sty8,  cpu_abs, cpu_sta8_abs,  cpu_abs, cpu_stx8,  cpu_lng, cpu_sta8 // 0x8C-0x8F
-    .word cpu_bcc, 0,  cpu_idy, cpu_sta8,  cpu_ind, cpu_sta8,  cpu_isy, cpu_sta8 // 0x90-0x93
-    .word cpu_drx, cpu_sty8,  cpu_drx, cpu_sta8,  cpu_dry, cpu_stx8,  cpu_ily, cpu_sta8 // 0x94-0x97
-    .word cpu_tya8, 0,  cpu_aby, cpu_sta8,  cpu_txs, 0,  cpu_txy8, 0 // 0x98-0x9B
-    .word cpu_abs, cpu_stz8_abs,  cpu_abx, cpu_sta8,  cpu_abx, cpu_stz8,  cpu_lnx, cpu_sta8 // 0x9C-0x9F
+    .word cpu_abs, cpu_sty8_fast,  cpu_abs, cpu_sta8_abs_fast,  cpu_abs, cpu_stx8_fast,  cpu_lng, cpu_sta8_fast // 0x8C-0x8F
+    .word cpu_bcc, 0,  cpu_idy, cpu_sta8_fast,  cpu_ind, cpu_sta8_fast,  cpu_isy, cpu_sta8_fast // 0x90-0x93
+    .word cpu_drx, cpu_sty8_fast,  cpu_drx, cpu_sta8_fast,  cpu_dry, cpu_stx8_fast,  cpu_ily, cpu_sta8_fast // 0x94-0x97
+    .word cpu_tya8, 0,  cpu_aby, cpu_sta8_fast,  cpu_txs, 0,  cpu_txy8, 0 // 0x98-0x9B
+    .word cpu_abs, cpu_stz8_abs,  cpu_abx, cpu_sta8_fast,  cpu_abx, cpu_stz8,  cpu_lnx, cpu_sta8_fast // 0x9C-0x9F
     .word cpu_im8, cpu_ldy8,  cpu_idx, cpu_lda8,  cpu_im8, cpu_ldx8,  cpu_drs, cpu_lda8 // 0xA0-0xA3
     .word cpu_dir, cpu_ldy8,  cpu_dir, cpu_lda8,  cpu_dir, cpu_ldx8,  cpu_idl, cpu_lda8 // 0xA4-0xA7
     .word cpu_tay8, 0,  cpu_im8, cpu_lda8,  cpu_tax8, 0,  cpu_plb, 0 // 0xA8-0xAB
@@ -208,14 +208,14 @@ stack_ptr: .hword 0x1FF
     .word cpu_drx, cpu_stz16,  cpu_drx, cpu_adc16\d,  cpu_drx, cpu_ror16m,  cpu_ily, cpu_adc16\d // 0x74-0x77
     .word cpu_sei, 0,  cpu_aby, cpu_adc16\d,  cpu_ply8, 0,  cpu_tdc, 0 // 0x78-0x7B
     .word cpu_jmpx, 0,  cpu_abx, cpu_adc16\d,  cpu_abx, cpu_ror16m,  cpu_lnx, cpu_adc16\d // 0x7C-0x7F
-    .word cpu_bra, 0,  cpu_idx, cpu_sta16,  cpu_brl, 0,  cpu_drs, cpu_sta16 // 0x80-0x83
-    .word cpu_dir, cpu_sty8,  cpu_dir, cpu_sta16,  cpu_dir, cpu_stx8,  cpu_idl, cpu_sta16 // 0x84-0x87
+    .word cpu_bra, 0,  cpu_idx, cpu_sta16_fast,  cpu_brl, 0,  cpu_drs, cpu_sta16_fast // 0x80-0x83
+    .word cpu_dir, cpu_sty8_fast,  cpu_dir, cpu_sta16_fast,  cpu_dir, cpu_stx8_fast,  cpu_idl, cpu_sta16_fast // 0x84-0x87
     .word cpu_dey8, 0,  cpu_bit16, 0,  cpu_txa16, 0,  cpu_phb, 0 // 0x88-0x8B
-    .word cpu_abs, cpu_sty8,  cpu_abs, cpu_sta16,  cpu_abs, cpu_stx8,  cpu_lng, cpu_sta16 // 0x8C-0x8F
-    .word cpu_bcc, 0,  cpu_idy, cpu_sta16,  cpu_ind, cpu_sta16,  cpu_isy, cpu_sta16 // 0x90-0x93
-    .word cpu_drx, cpu_sty8,  cpu_drx, cpu_sta16,  cpu_dry, cpu_stx8,  cpu_ily, cpu_sta16 // 0x94-0x97
-    .word cpu_tya16, 0,  cpu_aby, cpu_sta16,  cpu_txs, 0,  cpu_txy8, 0 // 0x98-0x9B
-    .word cpu_abs, cpu_stz16,  cpu_abx, cpu_sta16,  cpu_abx, cpu_stz16,  cpu_lnx, cpu_sta16 // 0x9C-0x9F
+    .word cpu_abs, cpu_sty8_fast,  cpu_abs, cpu_sta16_fast,  cpu_abs, cpu_stx8_fast,  cpu_lng, cpu_sta16_fast // 0x8C-0x8F
+    .word cpu_bcc, 0,  cpu_idy, cpu_sta16_fast,  cpu_ind, cpu_sta16_fast,  cpu_isy, cpu_sta16_fast // 0x90-0x93
+    .word cpu_drx, cpu_sty8_fast,  cpu_drx, cpu_sta16_fast,  cpu_dry, cpu_stx8_fast,  cpu_ily, cpu_sta16_fast // 0x94-0x97
+    .word cpu_tya16, 0,  cpu_aby, cpu_sta16_fast,  cpu_txs, 0,  cpu_txy8, 0 // 0x98-0x9B
+    .word cpu_abs, cpu_stz16,  cpu_abx, cpu_sta16_fast,  cpu_abx, cpu_stz16,  cpu_lnx, cpu_sta16_fast // 0x9C-0x9F
     .word cpu_im8, cpu_ldy8,  cpu_idx, cpu_lda16,  cpu_im8, cpu_ldx8,  cpu_drs, cpu_lda16 // 0xA0-0xA3
     .word cpu_dir, cpu_ldy8,  cpu_dir, cpu_lda16,  cpu_dir, cpu_ldx8,  cpu_idl, cpu_lda16 // 0xA4-0xA7
     .word cpu_tay8, 0,  cpu_i16, cpu_lda16,  cpu_tax8, 0,  cpu_plb, 0 // 0xA8-0xAB
@@ -275,14 +275,14 @@ stack_ptr: .hword 0x1FF
     .word cpu_drx, cpu_stz8,  cpu_drx, cpu_adc8\d,  cpu_drx, cpu_ror8m,  cpu_ily, cpu_adc8\d // 0x74-0x77
     .word cpu_sei, 0,  cpu_aby, cpu_adc8\d,  cpu_ply16, 0,  cpu_tdc, 0 // 0x78-0x7B
     .word cpu_jmpx, 0,  cpu_abx, cpu_adc8\d,  cpu_abx, cpu_ror8m,  cpu_lnx, cpu_adc8\d // 0x7C-0x7F
-    .word cpu_bra, 0,  cpu_idx, cpu_sta8,  cpu_brl, 0,  cpu_drs, cpu_sta8 // 0x80-0x83
-    .word cpu_dir, cpu_sty16,  cpu_dir, cpu_sta8,  cpu_dir, cpu_stx16,  cpu_idl, cpu_sta8 // 0x84-0x87
+    .word cpu_bra, 0,  cpu_idx, cpu_sta8_fast,  cpu_brl, 0,  cpu_drs, cpu_sta8_fast // 0x80-0x83
+    .word cpu_dir, cpu_sty16_fast,  cpu_dir, cpu_sta8_fast,  cpu_dir, cpu_stx16_fast,  cpu_idl, cpu_sta8_fast // 0x84-0x87
     .word cpu_dey16, 0,  cpu_bit8, 0,  cpu_txa8, 0,  cpu_phb, 0 // 0x88-0x8B
-    .word cpu_abs, cpu_sty16,  cpu_abs, cpu_sta8_abs,  cpu_abs, cpu_stx16,  cpu_lng, cpu_sta8 // 0x8C-0x8F
-    .word cpu_bcc, 0,  cpu_idy, cpu_sta8,  cpu_ind, cpu_sta8,  cpu_isy, cpu_sta8 // 0x90-0x93
-    .word cpu_drx, cpu_sty16,  cpu_drx, cpu_sta8,  cpu_dry, cpu_stx16,  cpu_ily, cpu_sta8 // 0x94-0x97
-    .word cpu_tya8, 0,  cpu_aby, cpu_sta8,  cpu_txs, 0,  cpu_txy16, 0 // 0x98-0x9B
-    .word cpu_abs, cpu_stz8_abs,  cpu_abx, cpu_sta8,  cpu_abx, cpu_stz8,  cpu_lnx, cpu_sta8 // 0x9C-0x9F
+    .word cpu_abs, cpu_sty16_fast,  cpu_abs, cpu_sta8_abs_fast,  cpu_abs, cpu_stx16_fast,  cpu_lng, cpu_sta8_fast // 0x8C-0x8F
+    .word cpu_bcc, 0,  cpu_idy, cpu_sta8_fast,  cpu_ind, cpu_sta8_fast,  cpu_isy, cpu_sta8_fast // 0x90-0x93
+    .word cpu_drx, cpu_sty16_fast,  cpu_drx, cpu_sta8_fast,  cpu_dry, cpu_stx16_fast,  cpu_ily, cpu_sta8_fast // 0x94-0x97
+    .word cpu_tya8, 0,  cpu_aby, cpu_sta8_fast,  cpu_txs, 0,  cpu_txy16, 0 // 0x98-0x9B
+    .word cpu_abs, cpu_stz8_abs,  cpu_abx, cpu_sta8_fast,  cpu_abx, cpu_stz8,  cpu_lnx, cpu_sta8_fast // 0x9C-0x9F
     .word cpu_i16, cpu_ldy16,  cpu_idx, cpu_lda8,  cpu_i16, cpu_ldx16,  cpu_drs, cpu_lda8 // 0xA0-0xA3
     .word cpu_dir, cpu_ldy16,  cpu_dir, cpu_lda8,  cpu_dir, cpu_ldx16,  cpu_idl, cpu_lda8 // 0xA4-0xA7
     .word cpu_tay16, 0,  cpu_im8, cpu_lda8,  cpu_tax16, 0,  cpu_plb, 0 // 0xA8-0xAB
@@ -342,14 +342,14 @@ stack_ptr: .hword 0x1FF
     .word cpu_drx, cpu_stz16,  cpu_drx, cpu_adc16\d,  cpu_drx, cpu_ror16m,  cpu_ily, cpu_adc16\d // 0x74-0x77
     .word cpu_sei, 0,  cpu_aby, cpu_adc16\d,  cpu_ply16, 0,  cpu_tdc, 0 // 0x78-0x7B
     .word cpu_jmpx, 0,  cpu_abx, cpu_adc16\d,  cpu_abx, cpu_ror16m,  cpu_lnx, cpu_adc16\d // 0x7C-0x7F
-    .word cpu_bra, 0,  cpu_idx, cpu_sta16,  cpu_brl, 0,  cpu_drs, cpu_sta16 // 0x80-0x83
-    .word cpu_dir, cpu_sty16,  cpu_dir, cpu_sta16,  cpu_dir, cpu_stx16,  cpu_idl, cpu_sta16 // 0x84-0x87
+    .word cpu_bra, 0,  cpu_idx, cpu_sta16_fast,  cpu_brl, 0,  cpu_drs, cpu_sta16_fast // 0x80-0x83
+    .word cpu_dir, cpu_sty16_fast,  cpu_dir, cpu_sta16_fast,  cpu_dir, cpu_stx16_fast,  cpu_idl, cpu_sta16_fast // 0x84-0x87
     .word cpu_dey16, 0,  cpu_bit16, 0,  cpu_txa16, 0,  cpu_phb, 0 // 0x88-0x8B
-    .word cpu_abs, cpu_sty16,  cpu_abs, cpu_sta16,  cpu_abs, cpu_stx16,  cpu_lng, cpu_sta16 // 0x8C-0x8F
-    .word cpu_bcc, 0,  cpu_idy, cpu_sta16,  cpu_ind, cpu_sta16,  cpu_isy, cpu_sta16 // 0x90-0x93
-    .word cpu_drx, cpu_sty16,  cpu_drx, cpu_sta16,  cpu_dry, cpu_stx16,  cpu_ily, cpu_sta16 // 0x94-0x97
-    .word cpu_tya16, 0,  cpu_aby, cpu_sta16,  cpu_txs, 0,  cpu_txy16, 0 // 0x98-0x9B
-    .word cpu_abs, cpu_stz16,  cpu_abx, cpu_sta16,  cpu_abx, cpu_stz16,  cpu_lnx, cpu_sta16 // 0x9C-0x9F
+    .word cpu_abs, cpu_sty16_fast,  cpu_abs, cpu_sta16_fast,  cpu_abs, cpu_stx16_fast,  cpu_lng, cpu_sta16_fast // 0x8C-0x8F
+    .word cpu_bcc, 0,  cpu_idy, cpu_sta16_fast,  cpu_ind, cpu_sta16_fast,  cpu_isy, cpu_sta16_fast // 0x90-0x93
+    .word cpu_drx, cpu_sty16_fast,  cpu_drx, cpu_sta16_fast,  cpu_dry, cpu_stx16_fast,  cpu_ily, cpu_sta16_fast // 0x94-0x97
+    .word cpu_tya16, 0,  cpu_aby, cpu_sta16_fast,  cpu_txs, 0,  cpu_txy16, 0 // 0x98-0x9B
+    .word cpu_abs, cpu_stz16,  cpu_abx, cpu_sta16_fast,  cpu_abx, cpu_stz16,  cpu_lnx, cpu_sta16_fast // 0x9C-0x9F
     .word cpu_i16, cpu_ldy16,  cpu_idx, cpu_lda16,  cpu_i16, cpu_ldx16,  cpu_drs, cpu_lda16 // 0xA0-0xA3
     .word cpu_dir, cpu_ldy16,  cpu_dir, cpu_lda16,  cpu_dir, cpu_ldx16,  cpu_idl, cpu_lda16 // 0xA4-0xA7
     .word cpu_tay16, 0,  cpu_i16, cpu_lda16,  cpu_tax16, 0,  cpu_plb, 0 // 0xA8-0xAB
@@ -379,14 +379,37 @@ stack_ptr: .hword 0x1FF
 .align 4
 // Define each table twice: one for binary mode and one for decimal mode
 // Keep decimal mirrors at the same stride while separating hot tables from SPC data.
+// All ten 2KiB resident slots stay at their original addresses. E-mode
+// ADC/SBC choose decimal at the ALU, freeing the old ED slot for IRQ poll.
+.globl opcodes_a8,opcodes_16,opcodes_e,opcodes_8,opcodes_r8,opcodes_irqpoll
 opcodes_a8: OPS_A8
 opcodes_16: OPS_16
-opcodes_e: OPS_E
+opcodes_e: OPS_E e
 opcodes_8: OPS_8
 opcodes_r8: OPS_R8
 opcodes_a8d: OPS_A8 d
 opcodes_16d: OPS_16 d
-opcodes_ed: OPS_E d
+opcodes_ed:
+opcodes_irqpoll:
+    // The gate owns no address-mode gp; first 8/32..39 second words
+    // double as pure canonical decoder for (P & 0x138).
+    .word irq_cpu_gate,opcodes_16
+    .word irq_cpu_gate,opcodes_16d
+    .word irq_cpu_gate,opcodes_r8
+    .word irq_cpu_gate,opcodes_r8d
+    .word irq_cpu_gate,opcodes_a8
+    .word irq_cpu_gate,opcodes_a8d
+    .word irq_cpu_gate,opcodes_8
+    .word irq_cpu_gate,opcodes_8d
+    .rept 24
+    .word irq_cpu_gate,0
+    .endr
+    .rept 8
+    .word irq_cpu_gate,opcodes_e
+    .endr
+    .rept 216
+    .word irq_cpu_gate,0
+    .endr
 opcodes_8d: OPS_8 d
 opcodes_r8d: OPS_R8 d
 
@@ -452,6 +475,12 @@ cpu_execute:
     sll t0, v0, 3
     add t0, t0, s6
     lw t1, 0(t0)
+    lui s2, %hi(data_bank)
+    jr t1
+    lw gp, 4(t0)
+.globl cpu_irq_dispatch
+cpu_irq_dispatch:
+    lw t1, 0(t0)
     // Fill the load-use gap with the CPU register page. s2 is scratch
     // across instructions. Guest reads preserve it, DMA writes may not.
     lui s2, %hi(data_bank)
@@ -496,10 +525,13 @@ nmi_cont:
     ori s4, s4, 0x4 // Set I
     andi s4, s4, 0xFFF7 // Clear D
 
-    // Jump to the NMI vector
+    // All three callers cancel defer before vectoring. The IRQ level
+    // remains latched, but masked handler opcodes use canonical dispatch.
     MEM_READ16
-    jr s2
     move s7, v0
+    j irq_canonical_return
+    move ra,s2
+    nop
 
 .align 5
 update_mode:
@@ -565,9 +597,11 @@ not_a8:
     la s6, opcodes_16
 
 check_bcd:
-    // Adjust for decimal mode if the flag is set
-    andi t0, s4, 0x8
+    // update_mode selected the canonical binary dispatch table.
+    // Only decimal/pending/defer states need to retag it.
+    andi t0, s4, 0x1c08
     beqz t0, cpu_execute
     nop
-    j cpu_execute
-    addi s6, s6, opcodes_ed - opcodes_e
+    j irq_tag_mode
+    nop
+

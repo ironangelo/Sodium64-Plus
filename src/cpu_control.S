@@ -189,10 +189,10 @@ cpu_beq: // BEQ disp8
     bne v0, t0, cpu_execute
     nop
 
-    // Halt the CPU until the next interrupt
-    ori s4, s4, 0x200 // Halted
-    j cpu_execute
-    li s5, 0
+    // An asserted IRQ must not be hidden by an accelerated idle loop.
+    j irq_idle_poll_gate
+    nop
+    nop
 
 .align 5
 cpu_jsr: // JSR nnnn
@@ -289,7 +289,7 @@ cpu_rtie: // RTI (emulation mode)
 
     // Update the stack pointer
     addi t0, s0, 3
-    j cpu_execute
+    j irq_tag_mode
     sh t0, (s1)
 
 .align 5
@@ -486,7 +486,7 @@ try_dp_poll:
     addiu t1, t1, -0x8000
     sltiu t1, t1, 0x7FFC
     beqz t1, cpu_execute
-    andi t1, s4, 0x100 // Keep emulation mode on the ordinary path
+    andi t1, s4, 0x1900 // Reject emulation mode and armed/dispatched IRQ delay
     bnez t1, cpu_execute
     andi t2, s4, 0x20 // M selects the number of data bytes in LDA
     bnez t2, dp_poll_clock
@@ -567,13 +567,15 @@ cpu_brke: // BRK (emulation mode)
     ori a1, s4, 0x10 // Set B
     MEM_WRITE8 1(s0)
     ori s4, s4, 0x4 // Set I
-    andi s4, s4, 0xFFF7 // Clear D
+    andi s4, s4, 0xE7F7 // Clear D + defer state; BRK/COP has priority, retain IRQ level
 
     // Jump to the BRK vector (emulation mode)
     li s0, 0xFFFE
     MEM_READ16
-    j cpu_execute
+    j irq_tag_mode
     move s7, v0
+    nop
+    nop
 
 .align 5
 cpu_brk: // BRK
@@ -592,13 +594,15 @@ cpu_brk: // BRK
     move a1, s4
     MEM_WRITE8 1(s0)
     ori s4, s4, 0x4 // Set I
-    andi s4, s4, 0xFFF7 // Clear D
+    andi s4, s4, 0xE7F7 // Clear D + defer state; BRK/COP has priority, retain IRQ level
 
     // Jump to the BRK vector
     li s0, 0xFFE6
     MEM_READ16
-    j cpu_execute
+    j irq_tag_mode
     move s7, v0
+    nop
+    nop
 
 .align 5
 cpu_cope: // COP (emulation mode)
@@ -615,13 +619,15 @@ cpu_cope: // COP (emulation mode)
     ori a1, s4, 0x10 // Set B
     MEM_WRITE8 1(s0)
     ori s4, s4, 0x4 // Set I
-    andi s4, s4, 0xFFF7 // Clear D
+    andi s4, s4, 0xE7F7 // Clear D + defer state; BRK/COP has priority, retain IRQ level
 
     // Jump to the COP vector (emulation mode)
     li s0, 0xFFF4
     MEM_READ16
-    j cpu_execute
+    j irq_tag_mode
     move s7, v0
+    nop
+    nop
 
 .align 5
 cpu_cop: // COP
@@ -640,13 +646,15 @@ cpu_cop: // COP
     move a1, s4
     MEM_WRITE8 1(s0)
     ori s4, s4, 0x4 // Set I
-    andi s4, s4, 0xFFF7 // Clear D
+    andi s4, s4, 0xE7F7 // Clear D + defer state; BRK/COP has priority, retain IRQ level
 
     // Jump to the COP vector
     li s0, 0xFFE4
     MEM_READ16
-    j cpu_execute
+    j irq_tag_mode
     move s7, v0
+    nop
+    nop
 
 .align 5
 cpu_clc: // CLC
@@ -657,8 +665,14 @@ cpu_clc: // CLC
 
 .align 5
 cpu_cli: // CLI
-    // Clear the interrupt flag
+    // I clear polls the asserted IRQ after one subsequent opcode (not immediately).
+    andi t0, s4, 0x404
+    li t1, 0x404
+    bne t0, t1, 1f
     andi s4, s4, 0xFFFB
+    j irq_tag_cli
+    ori s4, s4, 0x800
+1:
     j cpu_execute
     addi s7, s7, 1
 
@@ -685,10 +699,14 @@ cpu_sec: // SEC
 
 .align 5
 cpu_sei: // SEI
-    // Set the interrupt flag
+    // Masked level needs no dispatch gate; an already-polled CLI delay wins.
     ori s4, s4, 0x4
-    j cpu_execute
+    j irq_tag_mode
     addi s7, s7, 1
+    nop
+    nop
+    nop
+    nop
 
 .align 5
 cpu_sed: // SED
@@ -746,11 +764,15 @@ cpu_xba: // XBA
 
 .align 5
 cpu_wai: // WAI
-    // Halt the CPU until the next interrupt
-    ori s4, s4, 0x200 // Halted
-    li s5, 0
-    j cpu_execute
+    // An already asserted IRQ wakes WAI even when I is set.
+    andi t0, s4, 0x400
+    bnez t0, 1f
     addi s7, s7, 1
+    ori s4, s4, 0x200
+    li s5, 0
+1:
+    j cpu_execute
+    nop
 
 .align 5
 cpu_wdm: // WDM #nn
@@ -763,3 +785,4 @@ cpu_nop: // NOP
     // Do nothing
     j cpu_execute
     addi s7, s7, 1
+

@@ -26,8 +26,12 @@ def main():
             writes=[(at,n,v)for at,n,v in c.memory_writes if 0x400000<=at<0x800000]
             if size!=8388608:assert not writes and not c.cache_ops
             else:
-                assert len(c.cache_ops)==1280
-                assert writes and all(0x448000<=at and at+n<=0x44d000 for at,n,v in writes)
+                extra='diagnostic_empty_init' in s
+                assert c.cache_ops==[(0x15,0x80448000+i) for i in range(0,0x5000,16)] + ([(0x15,0x8044dfe0+i) for i in range(0,0x2040,16)] if extra else [])
+                assert writes and all(0x448000<=at and at+n<=0x44d000 or extra and 0x44dfe0<=at and at+n<=0x450020 for at,n,v in writes)
+                if extra:
+                    assert c.blob(0x44e000,0x2000)==bytes(0x2000)
+                    assert all(c.blob(q,32)==bytes.fromhex('454d5054')*8 for q in (0x44dfe0,0x450000))
                 assert c.read(s['profile_magic'])==0x53363450 and c.read(s['profile_capacity'])==4096
                 assert c.read(s['profile_write_ptr'])==s['profile_sample_buffer']
                 assert all(c.read(at+i*4)==0x50363447 for at in (0xa0448000,0xa044cfe0) for i in range(8))
@@ -39,7 +43,26 @@ def main():
         for bank in ('rsp_main','rsp_mode7'):
             for section in ('text','data'):
                 symbol=bank+'_'+section+'_start'
-                assert c.blob(s[symbol],4096)==bytes(normal[(ns[symbol]+i)&0x1fffffff] for i in range(4096))
+                if bank=='rsp_mode7' and section=='data':
+                    # Compare both standalone linked Mode 7 DMEM banks even when
+                    # the unused embedding is removed. If an older control embeds
+                    # it, retain the original embedded-bank byte check.
+                    nmem,nrsp=load_elf(a.normal_elf.parent/'src'/'rsp_mode7.elf')
+                    dmem=(nrsp['_start']-4096)&0x1fffffff
+                    expected=bytes(nmem[dmem+i] for i in range(4096))
+                    pmem,prsp=load_elf(path.parent/'src'/'rsp_mode7.elf')
+                    pdmem=(prsp['_start']-4096)&0x1fffffff
+                    assert bytes(pmem[pdmem+i] for i in range(4096))==expected
+                    if symbol in ns:
+                        assert bytes(normal[(ns[symbol]+i)&0x1fffffff] for i in range(4096))==expected
+                    else:
+                        assert all(bank+'_data_'+suffix not in ns for suffix in ('start','end','size'))
+                    if symbol in s:
+                        assert c.blob(s[symbol],4096)==expected
+                    else:
+                        assert all(bank+'_data_'+suffix not in s for suffix in ('start','end','size'))
+                else:
+                    assert c.blob(s[symbol],4096)==bytes(normal[(ns[symbol]+i)&0x1fffffff] for i in range(4096))
                 cases+=1
         c.pattern();c.cp[9]=100;c.cp[12]=0x403;c.write(0xa8000000,0x53363448)
         c.execute(s['profile_init'])

@@ -91,7 +91,7 @@ def cpu_cases(elf):
             mutations.extend([(q+5*64+63,224,1),(q+4*64+63,0,1),(q+128+63,224,1)])
         for off,v,n in mutations:
             c,q,e=fixture(side,count);c.write(off,v,n);c.memory_writes.clear();guard(c,side,False)
-            c.monitor=False;c.execute(sym['suffix_add_reject'],stop=sym['clip_frame'],max_steps=20);assert not c.memory_writes;check_live(c,side);rejects+=1
+            c.monitor=False;c.execute(sym['suffix_add_reject'],stop=sym['clip_frame'],max_steps=20000);assert not c.memory_writes;check_live(c,side);rejects+=1
         if candidate:
             for badside in(1,2,8,0xffffffff):
                 c,q,e=fixture(side,count);c.regs[13]=badside;guard(c,badside,False);rejects+=1
@@ -103,25 +103,45 @@ def cpu_cases(elf):
     print(f'SUFFIX_GUARD_LINKED PASS {accepts} accepts / {rejects} read-only rejections')
     print(json.dumps(dict(accepts=accepts,rejects=rejects,cost=cost,scope='Architectural instruction counts, not N64 elapsed timing')))
 
+def range_contract(mem,sym):
+    # The map overlay uses the same bounded row-range path and return; the
+    # selector now masks command fields (0x0840) to admit both real markers.
+    # Recognize both exact historical and current linked instruction shapes;
+    # never infer entry from a favorable test outcome.
+    def word(a):
+        return int.from_bytes(bytes(mem.get((a&0x1fffffff)+i,0)for i in range(4)),'big')
+    ready=sym['sum_range_ready']
+    end=sym['sum_end']
+    if word(end+4)==0x31080840:
+        entry=ready-52
+        assert [word(entry+i) for i in (0,4,8,12,16)]==[0x94080de8,0x31080840,0x24010040,0x15010009,0]
+        assert [word(end+i) for i in (0,4,8,12,16,20,24)]==[0x94080de8,0x31080840,0x24010040,0x11010003,0x240b0002,0x03200008,0x24020046]
+        assert entry+16+9*4==ready and end+16+3*4==sym['sum_suffix_end']
+        return entry,lambda marker:(marker&0x0840)==0x0040,(0x0646,0x81c0,0x0680,0x0949,0)
+    entry=ready-48
+    assert [word(entry+i) for i in (0,4,8,12)]==[0x94080de8,0x24010646,0x15010009,0]
+    assert [word(end+i) for i in (0,4,8,12,16,20)]==[0x94080de8,0x24010646,0x11010003,0x240b0002,0x03200008,0x24020046]
+    assert entry+12+9*4==ready and end+12+3*4==sym['sum_suffix_end']
+    return entry,lambda marker:marker==0x0646,(0x0646,0x0680,0x0949,0)
+
 def rsp_cases(elf):
     mem,sym=load_elf(elf)
-    entry=sym['sum_range_ready']-48
-    assert int.from_bytes(bytes(mem.get((entry&0x1fffffff)+i,0)for i in range(4)),'big')==0x94080de8
+    entry,uses_range,markers=range_contract(mem,sym)
     n=0
-    for marker in (0x0646,0x0680,0x0949,0):
+    for marker in markers:
         for start in range(1,224):
             c=CPU(dict(mem))
             c.regs[9]=0xf2300+8*560+24;c.regs[10]=0x180000+8*560+24
             c.regs[11]=224;c.regs[26]=start;c.regs[27]=224
             c.write(0xde8,marker,2);c.memory_writes.clear()
             assert c.execute(entry,stop=sym['sum_range_ready'],max_steps=30)=='return'
-            ofs=start*560 if marker==0x0646 else 0
+            ofs=start*560 if uses_range(marker) else 0
             assert c.regs[9]==0xf2300+8*560+24+ofs and c.regs[10]==0x180000+8*560+24+ofs
-            assert c.regs[11]==(224-start if marker==0x0646 else 224) and not c.memory_writes
+            assert c.regs[11]==(224-start if uses_range(marker) else 224) and not c.memory_writes
             c.regs[25]=0x80012340
             assert c.execute(sym['sum_end'],stop=0x80012340,max_steps=20)=='return'
-            assert c.regs[11]==(3 if marker==0x0646 else 2)
-            assert c.regs[2]==(0x47 if marker==0x0646 else 0x46) and not c.memory_writes
+            assert c.regs[11]==(3 if uses_range(marker) else 2)
+            assert c.regs[2]==(0x47 if uses_range(marker) else 0x46) and not c.memory_writes
             n+=1
     print(f'SUFFIX_RSP_RANGE_LINKED PASS {n} range/return cases')
 if __name__=='__main__':

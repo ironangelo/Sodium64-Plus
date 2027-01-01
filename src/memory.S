@@ -39,10 +39,19 @@
 #else
 .data
 #endif
-.align 12 // TLB alignment
+#if defined(SODIUM64_REMOTE) || defined(SODIUM64_PROFILE)
+// Physical bit12 must equal guest virtual bit12 for cached TLB pairs.
+// The read-only empty block is initialized separately in the admitted upper lease.
+.globl wram
+.align 13
+#else
+.align 12 // Preserve retail layout.
+#endif
 sram: .space 0x8000
 wram: .space 0x20000
+#if !defined(SODIUM64_REMOTE) && !defined(SODIUM64_PROFILE)
 empty: .space 0x2000
+#endif
 
 .data
 .align 4
