@@ -15,7 +15,7 @@ import zipfile
 from linked_cpu_regression import load_elf
 
 
-PREFIXES = ('remote_', 'profile_', 'hw_profile_')
+PREFIXES = ('remote_', 'profile_', 'hw_profile_', 'diagnostic_empty_')
 CORE_SYMBOLS = {'main', 'exception_handler', 'rsp_main_text_start',
                 'rsp_mode7_text_start'}
 MEMBERS = ('sodium64.z64', 'rom-converter.py')
@@ -28,11 +28,12 @@ def check_elf(path):
     diagnostics = sorted(name for name in symbols if name.startswith(PREFIXES))
     if diagnostics:
         raise ValueError('laboratory symbols in release ELF: ' + ', '.join(diagnostics[:8]))
-    # USB lease [440000,442000), profiler lease [448000,44d000).
+    # USB lease [440000,442000), profiler [448000,44d000), diagnostic empty [44dfe0,450020).
     # Include NOBITS: an uninitialized diagnostic buffer still consumes RAM.
     occupied = sorted(address for address in memory
                       if 0x440000 <= address < 0x442000
-                      or 0x448000 <= address < 0x44d000)
+                      or 0x448000 <= address < 0x44d000
+                       or 0x44dfe0 <= address < 0x450020)
     if occupied:
         raise ValueError('allocated diagnostic lease in release ELF: ' + hex(occupied[0]))
     return {'linked_symbols': len(symbols), 'allocated_bytes': len(memory),

@@ -27,10 +27,11 @@ jobs:
           set -euo pipefail
           source scripts/setup_n64_ci.sh
           make -j$(nproc)
-          make REMOTE=1 -j$(nproc)
+          make REMOTE=1 PYTHON=python3 -j$(nproc)
       - name: Execute linked register, boot and memory contracts
         run: |
           python3 scripts/test_remote_bridge.py build_usb_bench/sodium64-usb-bench.elf --json-output usb-bridge-proof.json
+          python3 scripts/test_remote_overlay_boot.py build_usb_bench/sodium64-usb-bench.elf sodium64-usb-bench.z64
           python3 scripts/test_cpu_mul_div_io.py build_usb_bench/sodium64-usb-bench.elf
           python3 scripts/test_remote_mailbox.py build_usb_bench/sodium64-usb-bench.elf --json-output usb-mailbox-proof.json
           python3 scripts/test_remote_rdp_barrier.py --rsp-elf build_usb_bench/src/rsp_main.elf build_usb_bench/src/rsp_mode7.elf --json-output usb-rdp-proof.json

@@ -279,7 +279,10 @@ cpu_stz16: // STZ op (16-bit)
 
 cpu_sta8: // STA op (8-bit)
     // Store the accumulator to memory (8-bit)
-    lbu a1, accumulator + 1
+    lui s2, %hi(data_bank)
+.globl cpu_sta8_fast
+cpu_sta8_fast:
+    lbu a1, %lo(accumulator + 1)(s2)
 store8:
     // Keep guest stores out of branch delay slots, including both
     // halves of the word write below. Delay only the register tail.
@@ -290,7 +293,10 @@ store8:
 
 cpu_sta16: // STA op (16-bit)
     // Store the accumulator to memory (16-bit)
-    lhu a1, accumulator
+    lui s2, %hi(data_bank)
+.globl cpu_sta16_fast
+cpu_sta16_fast:
+    lhu a1, %lo(accumulator)(s2)
 store16:
     move a2, a1
     sb a1, 0(s0)
@@ -303,28 +309,40 @@ store16:
 
 cpu_stx8: // STX op (8-bit)
     // Store register X to memory (8-bit)
-    lbu a1, register_x + 1
+    lui s2, %hi(data_bank)
+.globl cpu_stx8_fast
+cpu_stx8_fast:
+    lbu a1, %lo(register_x + 1)(s2)
     MEM_WRITE8
     j cpu_execute
     nop
 
 cpu_stx16: // STX op (16-bit)
     // Store register X to memory (16-bit)
-    lhu a1, register_x
+    lui s2, %hi(data_bank)
+.globl cpu_stx16_fast
+cpu_stx16_fast:
+    lhu a1, %lo(register_x)(s2)
     MEM_WRITE16
     j cpu_execute
     nop
 
 cpu_sty8: // STY op (8-bit)
     // Store register Y to memory (8-bit)
-    lbu a1, register_y + 1
+    lui s2, %hi(data_bank)
+.globl cpu_sty8_fast
+cpu_sty8_fast:
+    lbu a1, %lo(register_y + 1)(s2)
     MEM_WRITE8
     j cpu_execute
     nop
 
 cpu_sty16: // STY op (16-bit)
     // Store register Y to memory (16-bit)
-    lhu a1, register_y
+    lui s2, %hi(data_bank)
+.globl cpu_sty16_fast
+cpu_sty16_fast:
+    lhu a1, %lo(register_y)(s2)
     MEM_WRITE16
     j cpu_execute
     nop
@@ -347,7 +365,10 @@ cpu_stz8_abs:
     b store8_abs
     move a1, zero
 cpu_sta8_abs:
-    lbu a1, accumulator + 1
+    lui s2, %hi(data_bank)
+.globl cpu_sta8_abs_fast
+cpu_sta8_abs_fast:
+    lbu a1, %lo(accumulator + 1)(s2)
 store8_abs:
     addiu t0, v0, -0x2100
     sltiu t1, t0, 0x4380 - 0x2100
@@ -681,10 +702,14 @@ cpu_mvp8: // MVP ss,dd (8-bit)
     MEM_WRITE8
 
     // Decrement the registers (8-bit)
+    // A block-move byte has two 6-master-clock internal cycles after its write.
+    // Reuse the linked signed HI16 bank for X/Y to retain the entry footprint.
+    lui t2, %hi(register_x + 1)
     addi t0, s1, -1
-    sb t0, register_x + 1
+    sb t0, %lo(register_x + 1)(t2)
     addi t0, s0, -1
-    sb t0, register_y + 1
+    sb t0, %lo(register_y + 1)(t2)
+    addiu s5, s5, -2 * IO_CYCLE
 
     // Decrement the accumulator and don't increment the PC until it underflows
     la t2, accumulator
@@ -716,10 +741,14 @@ cpu_mvp16: // MVP ss,dd (16-bit)
     MEM_WRITE8
 
     // Decrement the registers (16-bit)
+    // A block-move byte has two 6-master-clock internal cycles after its write.
+    // Reuse the linked signed HI16 bank for X/Y to retain the entry footprint.
+    lui t2, %hi(register_x)
     addi t0, s1, -1
-    sh t0, register_x
+    sh t0, %lo(register_x)(t2)
     addi t0, s0, -1
-    sh t0, register_y
+    sh t0, %lo(register_y)(t2)
+    addiu s5, s5, -2 * IO_CYCLE
 
     // Decrement the accumulator and don't increment the PC until it underflows
     la t2, accumulator
@@ -751,10 +780,14 @@ cpu_mvn8: // MVN ss,dd (8-bit)
     MEM_WRITE8
 
     // Increment the registers (8-bit)
+    // A block-move byte has two 6-master-clock internal cycles after its write.
+    // Reuse the linked signed HI16 bank for X/Y to retain the entry footprint.
+    lui t2, %hi(register_x + 1)
     addi t0, s1, 1
-    sb t0, register_x + 1
+    sb t0, %lo(register_x + 1)(t2)
     addi t0, s0, 1
-    sb t0, register_y + 1
+    sb t0, %lo(register_y + 1)(t2)
+    addiu s5, s5, -2 * IO_CYCLE
 
     // Decrement the accumulator and don't increment the PC until it underflows
     la t2, accumulator
@@ -786,10 +819,14 @@ cpu_mvn16: // MVN ss,dd (16-bit)
     MEM_WRITE8
 
     // Increment the registers (16-bit)
+    // A block-move byte has two 6-master-clock internal cycles after its write.
+    // Reuse the linked signed HI16 bank for X/Y to retain the entry footprint.
+    lui t2, %hi(register_x)
     addi t0, s1, 1
-    sh t0, register_x
+    sh t0, %lo(register_x)(t2)
     addi t0, s0, 1
-    sh t0, register_y
+    sh t0, %lo(register_y)(t2)
+    addiu s5, s5, -2 * IO_CYCLE
 
     // Decrement the accumulator and don't increment the PC until it underflows
     la t2, accumulator

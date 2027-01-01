@@ -145,8 +145,21 @@ def main():
             cpu.regs[5] = 0xa5
             before = cpu.regs.copy()
             cpu.memory_writes.clear()
+            expected = {((regs+register)&0x1fffffff,1)}
+            envx = register == offset+8 and 'feedback_envx_dirty' in symbols
+            if envx:
+                timer = cpu.read(symbols['dsp_timer'],2)
+                epoch = cpu.read(symbols['feedback_envx_epoch'],2)
+                dirty = cpu.read(symbols['feedback_envx_dirty'],1)
             cpu.execute(symbols['write_dspdata'])
-            assert accesses(cpu) == {((regs+register)&0x1fffffff,1)}
+            if envx:
+                expected.add((symbols['feedback_envx_dirty']&0x1fffffff,1))
+                if epoch != timer:
+                    expected.add((symbols['feedback_envx_epoch']&0x1fffffff,2))
+                assert cpu.read(symbols['feedback_envx_epoch'],2) == timer
+                assert cpu.read(symbols['feedback_envx_dirty'],1) == ((dirty if epoch == timer else 0) | (1 << voice))
+            assert accesses(cpu) == expected
+            assert cpu.read(regs+register,1) == 0xa5
             assert all(cpu.regs[i] == before[i] for i in range(32) if i not in (1,8,9)), 'ordinary write GPRs'
         write(voice,0,0xfe,0,0x8f,0x8ffe)
         write(voice,1,0xff,0xfe,0x8f,0xfffe)
@@ -157,6 +170,33 @@ def main():
         cpu.execute(symbols['read_dspdata'])
         assert cpu.regs[2] == 0xff and not cpu.memory_writes
         assert all(cpu.regs[i] == before[i] for i in range(32) if i not in (1,2,8)), 'mirrored read GPRs'
+
+    envx_epoch_cases = 0
+    if 'feedback_envx_dirty' in symbols:
+        # Additional explicit positive and negative epoch contracts. No other
+        # register accesses may write metadata. Both epoch paths are required.
+        for voice in range(8):
+            for same in (False,True):
+                epoch_addr=symbols['feedback_envx_epoch']
+                dirty_addr=symbols['feedback_envx_dirty']
+                timer=0x3210
+                cpu.write(symbols['dsp_timer'],timer,2)
+                cpu.write(epoch_addr,timer if same else timer+1,2)
+                cpu.write(dirty_addr,0xa5,1)
+                cpu.write(addr,16*voice+8,1)
+                cpu.pattern()
+                cpu.regs[5]=0x67
+                before=cpu.regs.copy()
+                cpu.memory_writes.clear()
+                cpu.execute(symbols['write_dspdata'])
+                expected={((regs+16*voice+8)&0x1fffffff,1),(dirty_addr&0x1fffffff,1)}
+                if not same: expected.add((epoch_addr&0x1fffffff,2))
+                assert accesses(cpu)==expected
+                assert cpu.read(regs+16*voice+8,1)==0x67
+                assert cpu.read(epoch_addr,2)==timer
+                assert cpu.read(dirty_addr,1)==((0xa5 if same else 0)|(1<<voice))
+                assert all(cpu.regs[i]==before[i] for i in range(32) if i not in (1,8,9))
+                envx_epoch_cases += 1
 
     def load_check():
         cpu.write(cache+7*16, 0xfffe, 2)
@@ -215,7 +255,7 @@ def main():
 
     report={'passed':True,'compiled_write_cases':131072,'compiled_load_cases':524288,
             'reference_cases':reference_cases,'apu_port_cases':32,'invalid_write_cases':128,
-            'ordinary_write_cases':32,'mixed_cold_writes':128,'cold_load_cases':8,'mirrored_read_cases':8,'emitted_faults_rejected':4,
+            'ordinary_write_cases':32,'additional_envx_epoch_cases':envx_epoch_cases,'mixed_cold_writes':128,'cold_load_cases':8,'mirrored_read_cases':8,'emitted_faults_rejected':4,
             'pitch_load_instructions':load_instructions,'maximum_pitch_write_instructions':maximum}
     if args.json_output:
         args.json_output.write_text(json.dumps(report,indent=2)+'\n')

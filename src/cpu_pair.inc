@@ -13,7 +13,7 @@ cpu_try_negative_poll:
     // The first opcode necessarily fits too. No speculative data access.
     ble t2,s3,negative_poll_exit
     slti t2,t2,RAM_CYCLE+1
-    andi t1,s4,0x120
+    andi t1,s4,0x1920 // Reject armed/dispatched IRQ delay
     xori t1,t1,0x20 // Native 8-bit accumulator only.
     or t1,t1,t2
     bnez t1,negative_poll_exit

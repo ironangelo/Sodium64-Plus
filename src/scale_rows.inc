@@ -20,6 +20,11 @@
 // horizontal footprints too wide for four 8x8 tiles qualify.
 .pushsection keep.data.m7lines,"aw",@progbits
 .balign 16
+#if !defined(SODIUM64_PROFILE) && !defined(SODIUM64_REMOTE)
+.space 0x264  // Preserve every downstream linked address.
+.pushsection .m7_capture_hot,"aw",@progbits
+.balign 16
+#endif
 m7_span: .word 0
 m7_cached: .word 0
 // In the optional USB build, keep the register spill area on the
@@ -155,6 +160,10 @@ m7_row_changed:
     b m7_store_row
     lw t0, 20(t3)
 
+#if !defined(SODIUM64_PROFILE) && !defined(SODIUM64_REMOTE)
+.popsection
+
+#endif
 // Called after SP halt and before the consumer can see the handed slot.
 // The cache is valid for the same run, all source parameters, and no writes
 // in the 32 KiB occupied by interleaved Mode 7 map and character data.

@@ -164,7 +164,7 @@ profile_boot_prepare:
     bnez t3, 5b
     nop
     sync
-    jr ra
+    j diagnostic_empty_init // Tail call; preserve resident layout and caller return.
     nop
 
 .align 5

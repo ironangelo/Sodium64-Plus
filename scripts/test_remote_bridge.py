@@ -9,8 +9,21 @@ def main():
     p.add_argument('--disabled-elf',type=Path);p.add_argument('--parent-elf',type=Path)
     p.add_argument('--json-output',type=Path);a=p.parse_args()
     memory,s=load_elf(a.elf)
-    assert max(memory)<0xbe200 and s['__bss_end']<=0x800be200
-    assert not any(0x400000<=address<0x800000 for address in memory)
+    assert s['__bss_end']<=0x800b5200
+    if 'remote_overlay_boot' in s:
+        # load_elf deliberately includes SHF_ALLOC sections not loaded by IPL3.
+        # Permit only the exact declared overlay section; PT_LOAD remains lower.
+        import struct
+        raw=a.elf.read_bytes();h=struct.unpack_from('>16sHHIIIIIHHHHHH',raw)
+        for i in range(h[10]):
+            t,off,va,pa,fs,ms,flags,align=struct.unpack_from('>8I',raw,h[5]+h[9]*i)
+            if t==1 and ms:
+                assert (va&0x1fffffff)+ms<=0x400000 and (pa&0x1fffffff)+ms<=0x400000
+        assert max(address for address in memory if address<0x400000)<0xb5200
+        assert {address for address in memory if 0x400000<=address<0x800000} == set(range(0x442040,0x446000))
+    else:
+        assert max(memory)<0xbe200 and s['__bss_end']<=0x800be200
+        assert not any(0x400000<=address<0x800000 for address in memory)
     cases=0
     def cpu():
         c=CPU(memory.copy());c.regs=[sx32(i*0x10203+0x30405)^((i*0x112233)<<32) for i in range(32)]
@@ -39,8 +52,15 @@ def main():
     # the real guest mapper still points to the correct aligned pages.
     sram,wram,empty=(s[name] for name in ('sram','wram','empty'))
     assert s['__rom_end']<=sram and sram%0x1000==0
-    assert wram==sram+0x8000 and empty==wram+0x20000
-    assert empty+0x2000<=s['__bss_end']
+    assert wram==sram+0x8000
+    if 'diagnostic_empty_init' in s:
+        assert sram%0x2000==wram%0x2000==empty%0x2000==0
+        assert wram+0x20000<=s['__bss_end']
+        assert empty==0x8044e000 and s['diagnostic_empty_end']==0x80450000
+        assert not any(0x44dfe0<=at<0x450020 for at in memory)
+    else:
+        assert empty==wram+0x20000
+        assert empty+0x2000<=s['__bss_end']
     for hirom in (False,True):
         for save in (False,True):
             c=cpu();c.pattern()

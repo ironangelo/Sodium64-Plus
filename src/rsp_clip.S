@@ -158,7 +158,8 @@ sum_sync:
     mfc0 t0, COP0_DP_STATUS
     andi t0, t0, 0x740
     bnez t0, sum_sync
-    nop
+    li t0,255
+    sw t0,0xF04
     mtc0 a0, COP0_DP_START
     mtc0 a1, COP0_DP_END
     li t7, 32767
@@ -173,7 +174,8 @@ sum_sync:
     li t3, 224
     // Special ordered BG3-first chart only: sum the final section, never HUD.
     lhu t0,LAYER_CHART+128
-    bne t0,0x0646,sum_range_ready
+    andi t0,t0,0x840
+    bne t0,0x40,sum_range_ready
     nop
     sll t0,k0,9
     sll t5,k0,5
@@ -296,7 +298,8 @@ sum_end:
     // The suffix chart already emitted BG3 before the auxiliary target.
     // Restore the ordinary renderer, then skip disabled BG4 and terminate.
     lhu t0,LAYER_CHART+128
-    beq t0,0x0646,sum_suffix_end
+    andi t0,t0,0x840
+    beq t0,0x40,sum_suffix_end
     li t3,2
     jr t9
     li v0,0x46

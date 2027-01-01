@@ -23,6 +23,7 @@
 #endif
 
 .globl dsp_sample
+.globl dsp_addr, dsp_regs, feedback_envx_dirty, feedback_envx_epoch, dsp_timer, enabled, envelopes
 .globl read_dspaddr
 .globl read_dspdata
 .globl write_dspaddr
@@ -45,6 +46,9 @@ dsp_timer: .hword 0
 dsp_pointer: .hword 0
 dsp_addr: .byte 0
 enabled: .byte 0
+feedback_envx_dirty: .byte 0
+.balign 2
+feedback_envx_epoch: .hword 0
 
 .align 4
 mode_funcs: .word 0
@@ -71,31 +75,31 @@ gain_jumps: .word linear_dec, expon_dec, linear_inc, bent_inc
 write_iomap:
     .word write_vol, write_vol, write_pitch, write_pitch_high // 0x00-0x03
     .word write_reg, write_adsr, write_reg, write_reg // 0x04-0x07
-    .word write_reg:(0x0F - 0x07) // 0x08-0x0F
+    .word feedback_envx_write, write_reg:7
     .word write_vol, write_vol, write_pitch, write_pitch_high // 0x10-0x13
     .word write_reg, write_adsr, write_reg, write_reg // 0x14-0x17
-    .word write_reg:(0x1F - 0x17) // 0x18-0x1F
+    .word feedback_envx_write, write_reg:7
     .word write_vol, write_vol, write_pitch, write_pitch_high // 0x20-0x23
     .word write_reg, write_adsr, write_reg, write_reg // 0x24-0x27
-    .word write_reg:(0x2F - 0x27) // 0x28-0x2F
+    .word feedback_envx_write, write_reg:7
     .word write_vol, write_vol, write_pitch, write_pitch_high // 0x30-0x33
     .word write_reg, write_adsr, write_reg, write_reg // 0x34-0x37
-    .word write_reg:(0x3F - 0x37) // 0x38-0x3F
+    .word feedback_envx_write, write_reg:7
     .word write_vol, write_vol, write_pitch, write_pitch_high // 0x40-0x43
     .word write_reg, write_adsr, write_reg, write_reg // 0x44-0x47
-    .word write_reg:(0x4B - 0x47) // 0x48-0x4B
+    .word feedback_envx_write, write_reg:3
     .word write_kon, write_reg, write_reg, write_reg // 0x4C-0x4F
     .word write_vol, write_vol, write_pitch, write_pitch_high // 0x50-0x53
     .word write_reg, write_adsr, write_reg, write_reg // 0x54-0x57
-    .word write_reg:(0x5B - 0x57) // 0x58-0x5B
+    .word feedback_envx_write, write_reg:3
     .word write_koff, write_reg, write_reg, write_reg // 0x5C-0x5F
     .word write_vol, write_vol, write_pitch, write_pitch_high // 0x60-0x63
     .word write_reg, write_adsr, write_reg, write_reg // 0x64-0x67
-    .word write_reg:(0x6B - 0x67) // 0x68-0x6B
+    .word feedback_envx_write, write_reg:3
     .word time_noise, write_reg, write_reg, write_reg // 0x6C-0x6F
     .word write_vol, write_vol, write_pitch, write_pitch_high // 0x70-0x73
     .word write_reg, write_adsr, write_reg, write_reg // 0x74-0x77
-    .word write_reg:(0x7F - 0x77) // 0x78-0x7F
+    .word feedback_envx_write, write_reg:7
 
 .align 4
 timer_rates: // Lookup table for timer rates and offsets
@@ -125,13 +129,15 @@ dsp_sample:
     bnez t0, not_zero
     addi gp, t0, -1
     addi gp, gp, 0x7800
+    sb zero, %lo(feedback_envx_dirty - mode_funcs)(t1) // Prevent stale epoch on timer wrap.
 not_zero:
     sh gp, %lo(dsp_timer - mode_funcs)(t1)
+feedback_sample_complete:
     lhu t0, %lo(noise_step - mode_funcs)(t1)
     move t4, zero
     bne t0, gp, skip_noise
     move t5, zero
-    .space 12
+    .space 8
     jal make_noise
     nop
     la t1, mode_funcs
@@ -833,15 +839,27 @@ read_dspaddr: // v0: value
     lbu v0, dsp_addr
     jr ra
     nop
+    // Former alignment padding, shared by the ordinary DSP data read.
+feedback_normal_read:
+    jr ra
+    lbu v0, %lo(dsp_regs)(v0)
 
 .align 5
 read_dspdata: // v0: value
     // Read a value from a DSP register
-    lbu t0, dsp_addr
-    andi t0, t0, 0x7F // Mirror
-    lbu v0, dsp_regs(t0)
-    jr ra
+    // The lower half of each register page keeps the original 8-instruction
+    // fast read, including the return delay slot. Other registers are cold.
+    .set push
+    .set noat
+    lui v0, %hi(dsp_regs)
+    lbu t0, %lo(dsp_addr)(v0)
+    andi t0, t0, 0x7f
+    andi $1, t0, 8
+    beqz $1, feedback_normal_read
+    addu v0, v0, t0
+    j feedback_special_read
     nop
+    .set pop
 
 .align 5
 write_dspaddr: // a1: value
@@ -1004,3 +1022,4 @@ koff_advance_voice:
 koff_return:
     jr ra
     nop
+

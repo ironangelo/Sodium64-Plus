@@ -365,7 +365,7 @@ skip_frame:
     andi t0, t0, 0x80 // NMI enable
     beqz t0, vcount_check
     li a1, 0
-    andi s4, s4, 0xFDFF // Unhalt CPU
+    andi s4, s4, 0xE5FF // Unhalt, cancel CLI defer but retain IRQ level across NMI
     la ra, vcount_check
     j trigger_nmi
     nop
@@ -409,21 +409,11 @@ fixed_policy_reset_done:
 
 .align 5
 vcount_irq:
-    // Trigger a V-count IRQ if enabled
-    lbu t0, nmitimen
-    andi t0, t0, 0x30 // H/V-IRQ enable
-    beqz t0, run_line
-    andi t1, s4, 0x4 // IRQ disable
-    bnez t1, run_line
-    andi s4, s4, 0xFDFF // Unhalt CPU
-    jal trigger_nmi
-    li a1, 4
-
-    // Set the V-count IRQ flag
-    li t0, 0x80
-    lui t1, %hi(timeup)
-    j run_line
-    sb t0, %lo(timeup)(t1)
+    j irq_vcount_event
+    nop
+    .rept 11
+    nop
+    .endr
 
 make_section: // a0: line
     // Close this section before inspecting its bounds. A mode change may
@@ -480,7 +470,15 @@ section_loop:
     // Append one typed section marker after every color event that precedes
     // this section. High16 carries lossless raw fixed-color RGBA5551 and
     // metadata bit15 distinguishes the marker from palette byte offsets.
-    lhu t0, hcomp_cgram_event_count
+    // Last copied doubleword carries TMW and BGMODE. Only examine
+    // windows for Mode 7 sections with BG1 masking enabled.
+    dsrl t0, t3, 16
+    andi t0, t0, 0x01ff
+    xori t0, t0, 0x0107
+    beqz t0, m7_window_check
+    lui t0, %hi(hcomp_cgram_event_count)
+m7_window_return:
+    lhu t0, %lo(hcomp_cgram_event_count)(t0)
     li t1, HCOMP_CGRAM_EVENT_CAPACITY
     bge t0, t1, hcomp_cgram_marker_overflow
     nop
@@ -889,6 +887,17 @@ vram_trans8: // t0: address, t6: return - t1: output
     jr t6
     sll t1, t1, 1
 
+// Cold section checks use the alignment gaps between VRAM handlers.
+// Only a non-inverted first window without sub layers is eligible.
+m7_window_check:
+    lbu t2, -7(t1) // TS
+    lbu t3, -27(t1) // W12SEL
+    andi t3, t3, 0x0f
+    xori t3, t3, 2
+    or t2, t2, t3
+    b m7_window_bounds
+    lhu t3, -18(t1) // WH0, WH1
+
 .align 5
 vram_trans9: // t0: address, t6: return - t1: output
     // Perform 9-bit translation on a VRAM address
@@ -901,6 +910,15 @@ vram_trans9: // t0: address, t6: return - t1: output
     or t1, t2, t3
     jr t6
     sll t1, t1, 1
+
+m7_window_bounds:
+    xori t3, t3, 0x00ff
+    or t2, t2, t3
+    bnez t2, m7_window_return
+    lbu t3, -6(t1) // TM
+    andi t3, t3, 0xfe
+    b m7_window_return
+    sb t3, -6(t1) // Hide BG1 only in the queued section.
 
 .align 5
 vram_trans10: // t0: address, t6: return - t1: output
@@ -1073,10 +1091,11 @@ read_rdnmi: // v0: value
 
 .align 5
 read_timeup: // v0: value
-    // Read from the TIMEUP register, resetting its flag
+    // Acknowledge the IRQ line and any pending deferred recognition.
     lbu v0, timeup
-    sb zero, timeup
-    jr ra
+    j irq_tag_clear
+    nop
+    nop
     nop
 
 .align 5
@@ -1375,14 +1394,28 @@ write_bg2hofs: // a1: value
 
 .align 5
 write_bg2vofs: // a1: value
-    // Update BG2VOFS in DMEM with a 10-bit value from the old and new bytes
-    lbu t0, bg_old
+    // Preserve the shared BG write latch on every access. A genuine BG2
+    // vertical scroll change must close the current raster section rather
+    // than waiting through the ordinary section cooldown. Mode7 does not
+    // use this regular BG2 offset; retain its ordinary dirty policy.
+.set push
+.set noat
+    lui $1, %hi(bg_old)
+    lbu t0, %lo(bg_old)($1)
     andi t1, a1, 0x3
     sll t1, t1, 8
     or t0, t0, t1
-    sb a1, bg_old
-    sh t0, bgvofs + 2
-    j update_frame
+    sb a1, %lo(bg_old)($1)
+    lhu t1, %lo(bgvofs + 2)($1)
+    beq t0, t1, end_fill
+    sh t0, %lo(bgvofs + 2)($1)
+    lbu t1, %lo(bg_mode)($1)
+.set pop
+    andi t1, t1, 7
+    xori t1, t1, 7
+    bnez t1, update_window_frame
+    nop
+    b update_frame
     nop
 
 .align 5
@@ -1963,9 +1996,9 @@ no_border:
 
 .align 5
 write_nmitimen: // a1: value
-    // Write to the NMITIMEN register
-    sb a1, nmitimen
-    jr ra
+    j irq_write_nmitimen
+    nop
+    nop
     nop
 
 .align 5
@@ -2191,7 +2224,7 @@ clip_frame:
     nop
     jal clip_submit
     nop
-    j update_menu
+    j backdrop_window_fallback
     nop
 
 clip_check:
@@ -2422,11 +2455,14 @@ fixed_subtract:
     srl t7, t7, 6
     addiu t7, t7, 1
     bne t0, t7, fixed_done
-    nop
+    lbu t0, 56(t1)
+    // Cold dispatcher occupies the original lhu/andi slot. Ordinary
+    // path returns with identical scroll mask and scratch values.
+    j fixed_all_dispatch
+    lhu a1, 2(t1)
+fixed_legacy_scroll:
     // A fixed scroll aligned to a horizontal screen, with the visible
     // rows wholly within a single map. RSP draw_row adds one to VOFS.
-    lhu a1, 2(t1)
-    andi t0, a1, 255
     bnez t0, fixed_done
     lhu v0, 10(t1)
     addiu t0, v0, 1
@@ -2500,8 +2536,8 @@ fixed_base:
     li t3, 0xf800
     sltu t3, t3, t0
     bnez t3, fixed_done
-    nop
-    la t3, vram
+    lui t3, %hi(vram)
+    addiu t3, t3, %lo(vram)
     addu t0, t0, t3
     addiu t2, t0, 2048
     // Every tile must use palette 2..7, leaving colors 0..31 to BG3.
@@ -2517,12 +2553,13 @@ fixed_tiles:
     bne t1, t3, fixed_done
     addiu t0, t0, 32
     bne t0, t2, fixed_tiles
-    nop
+    li a1, 64 // Existing disjoint palette: BG entries 32..127.
 
     // Black minus the fixed operand saturates to black even outside
     // the visible iris. Clear only the handed backdrop operand.
     lui t0, 0x2000
     xor a0, a0, t0
+fixed_backdrop_begin:
     lw t1, sect_queues(t5)
 fixed_backdrop:
     sh zero, 38(t1)
@@ -2544,8 +2581,9 @@ fixed_color:
     andi t3, t1, 0x7c00
     sltiu t1, t6, 384
     beqz t1, fixed_math
-    addiu t1, t6, -64
-    sltiu t1, t1, 192
+    sltu t1, t6, a1
+    bnez t1, fixed_pack
+    sltiu t1, t6, 256
     beqz t1, fixed_pack
     nop
 fixed_math:
@@ -2925,3 +2963,11 @@ covered_busy:
     b covered_pick
     addiu v0, v0, -2
 .popsection
+.globl bg_old,bgvofs,bg_mode
+
+.globl fixed_done,fixed_backdrop_begin,fixed_legacy_scroll
+
+
+.globl run_line,timeup
+
+.globl oam_queues
